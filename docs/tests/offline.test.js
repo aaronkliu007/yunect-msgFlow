@@ -1,0 +1,11 @@
+const {JSDOM}=require(process.env.MSGFLOW_JSDOM||'jsdom');
+const fs=require('fs');
+const html=fs.readFileSync('docs/android/msgFlow-Android-离线预览.html','utf8');
+const dom=new JSDOM(html,{runScripts:'dangerously'}),d=dom.window.document;
+if(d.querySelector('script[src],link[rel="stylesheet"]'))throw Error('离线预览存在外部脚本或样式');
+const click=s=>{const el=d.querySelector(s);if(!el)throw Error('missing '+s);el.click()};
+click('[data-page="mine"]');click('[data-action="detailScenarios"]');
+if(!d.querySelector('#detailFail'))throw Error('离线预览缺少最新详细状态');
+click('[data-action="back"]');click('[data-page="messages"]');click('[data-action="search"]');
+if(!d.querySelector('#browseChannel'))throw Error('离线预览缺少最新搜索筛选');
+console.log('PASS Android offline bundle: embedded scripts and current detailed states');dom.window.close();
