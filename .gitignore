@@ -1,5 +1,14 @@
 **/target/
-build/
+**/build/
+**/node_modules/
+**/dist/
 .idea/
+.vscode/
+.superpowers/
 *.iml
+*.log
 .env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
