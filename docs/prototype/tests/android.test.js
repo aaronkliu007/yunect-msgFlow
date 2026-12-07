@@ -1,9 +1,9 @@
 const {JSDOM}=require(process.env.MSGFLOW_JSDOM||'jsdom');
 const fs=require('fs');
-const dom=new JSDOM(fs.readFileSync('docs/android/index.html','utf8'),{runScripts:'outside-only',url:'https://example.test/'});
+const dom=new JSDOM(fs.readFileSync('docs/prototype/android/index.html','utf8'),{runScripts:'outside-only',url:'https://example.test/'});
 const d=dom.window.document,errors=[];
 dom.window.addEventListener('error',e=>errors.push(e.error||e.message));
-dom.window.eval(fs.readFileSync('docs/android/mobile.js','utf8'));
+dom.window.eval(fs.readFileSync('docs/prototype/android/mobile.js','utf8'));
 const click=s=>{const e=d.querySelector(s);if(!e)throw Error('missing '+s);e.click();if(errors.length)throw errors[0]};
 const input=(s,v)=>{const e=d.querySelector(s);if(!e)throw Error('missing '+s);e.value=v;e.dispatchEvent(new dom.window.Event('input',{bubbles:true}))};
 const ok=(v,m)=>{if(!v)throw Error(m)};
