@@ -20,6 +20,7 @@
 - [环信测试接入计划](architecture/环信测试接入计划.md)，以及 [环信开发接入](环信开发接入.md)
 - [首批实施计划](architecture/首批实施计划.md) / [首批验证与发布状态](architecture/首批验证与发布状态.md)
 - [试用交付包](architecture/试用交付包.md)
+- [桌面端前端工程化方案](architecture/桌面端前端工程化方案.md)（方案稿）
 
 ## 架构（历史方案，仅供参考）
 msgFlow 已改为使用自有账号体系独立运行，统一认证只作为未来可选集成：
@@ -29,6 +30,7 @@ msgFlow 已改为使用自有账号体系独立运行，统一认证只作为未
 ## 部署
 - [msgFlow 电脑端试用部署](deployment/msgFlow试用部署.md)
 - [双产品试用接入](deployment/双产品试用接入.md)
+- [双产品试点里程碑](deployment/双产品试点里程碑.md)（方案稿）
 
 ## 交互原型（静态模拟，不连接真实服务）
 - [原型说明与回归脚本](prototype/README.md)：桌面端入口 `prototype/index.html`，Android 端入口 `prototype/android/index.html`
