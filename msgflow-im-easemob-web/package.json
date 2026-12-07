@@ -1,0 +1,9 @@
+{
+  "name": "@yunect/msgflow-im-easemob-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {"test": "node --test test/*.test.mjs", "build": "esbuild src/index.mjs --bundle --format=esm --platform=browser --outfile=dist/easemob-refresh.js"},
+  "dependencies": {"easemob-websdk": "5.2.1"},
+  "devDependencies": {"esbuild": "0.25.12"}
+}
