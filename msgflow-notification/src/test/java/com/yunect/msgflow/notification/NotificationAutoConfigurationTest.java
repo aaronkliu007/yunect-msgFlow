@@ -1,5 +1,6 @@
 package com.yunect.msgflow.notification;
 
+import com.yunect.msgflow.core.api.ChatIdentity;
 import com.yunect.msgflow.core.api.MessageAccess;
 import com.yunect.msgflow.notification.api.MessageNoticePreview;
 import org.junit.jupiter.api.Test;
@@ -23,7 +24,8 @@ class NotificationAutoConfigurationTest {
                 .withBean(MessageAccess.class, () -> (subject, conversation, message) -> java.util.Optional.empty())
                 .run(context -> {
                     assertThat(context).hasSingleBean(MessageNoticePreview.class);
-                    assertThat(context.getBean(MessageNoticePreview.class).preview("u", "c", "m")).isEmpty();
+                    assertThat(context.getBean(MessageNoticePreview.class).preview(identity("u"), "c", "m")).isEmpty();
                 });
     }
+    private static ChatIdentity identity(String subject) { return new ChatIdentity("https://identity.example.test", "tenant-a", subject); }
 }

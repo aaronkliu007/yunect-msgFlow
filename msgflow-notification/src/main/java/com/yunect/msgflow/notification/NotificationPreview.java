@@ -1,6 +1,7 @@
 package com.yunect.msgflow.notification;
 
 import com.yunect.msgflow.core.api.MessageAccess;
+import com.yunect.msgflow.core.api.ChatIdentity;
 import com.yunect.msgflow.notification.api.MessageNoticePreview;
 import java.util.Objects;
 import java.util.Optional;
@@ -12,10 +13,10 @@ public final class NotificationPreview implements MessageNoticePreview {
     public NotificationPreview(MessageAccess access) { this.access = Objects.requireNonNull(access, "access"); }
 
     @Override
-    public Optional<String> preview(String subjectId, String conversationId, String messageId) {
-        Objects.requireNonNull(subjectId, "subjectId");
+    public Optional<String> preview(ChatIdentity actor, String conversationId, String messageId) {
+        Objects.requireNonNull(actor, "actor");
         Objects.requireNonNull(conversationId, "conversationId");
         Objects.requireNonNull(messageId, "messageId");
-        return Objects.requireNonNull(access.readVisiblePreview(subjectId, conversationId, messageId), "core result");
+        return Objects.requireNonNull(access.readVisiblePreview(actor, conversationId, messageId), "core result");
     }
 }
