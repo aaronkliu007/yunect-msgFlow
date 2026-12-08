@@ -25,13 +25,13 @@ import static org.junit.jupiter.api.Assertions.*;
     "yun.oidc.mode=resource-server","yun.oidc.issuer=https://identity.example.test","yun.oidc.audience=msgflow-api",
     "yun.oidc.jwk-set-uri=https://identity.example.test/oauth2/jwks","msgflow.core.storage.enabled=true","msgflow.core.direct.enabled=true",
     "msgflow.identity.introspection-uri=https://identity.example.test/oauth2/introspect","msgflow.identity.introspection-client-id=test-client","msgflow.identity.introspection-client-secret=test-secret"})
-@Import({IdentityHttpTest.TestJwks.class,DirectConversationHttpTest.Fixture.class})
+@Import({OidcTestSupport.TestJwks.class,DirectConversationHttpTest.Fixture.class})
 class DirectConversationHttpTest {
     private static final AtomicBoolean eligible=new AtomicBoolean(true);
     @Autowired DataSource dataSource;@LocalServerPort int port;
     @Test void authenticatedEmployeesCanOpenOnePrivateChatAndRevokedMemberLosesAccess() throws Exception {
         try(var c=dataSource.getConnection();var in=getClass().getResourceAsStream("/db/core/V2__direct_conversation.sql")) {assertNotNull(in);RunScript.execute(c,new InputStreamReader(in,StandardCharsets.UTF_8));}
-        String alice=IdentityHttpTest.jwtForSubject("employee"),bob=IdentityHttpTest.jwtForSubject("peer");
+        String alice=OidcTestSupport.jwtForSubject("employee"),bob=OidcTestSupport.jwtForSubject("peer");
         assertEquals(401,post("/api/direct-conversations",null,"{\"targetSubjectId\":\"peer\"}").statusCode());
         var opened=post("/api/direct-conversations",alice,"{\"targetSubjectId\":\"peer\"}");assertEquals(200,opened.statusCode());
         assertTrue(opened.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
@@ -40,7 +40,7 @@ class DirectConversationHttpTest {
         assertEquals(id,new com.fasterxml.jackson.databind.ObjectMapper().readTree(other.body()).get("conversationId").asText());
         assertEquals(200,post("/api/conversations/"+id+"/messages",alice,"{\"messageId\":\"one\",\"content\":\"hello\"}").statusCode());
         var received=get("/api/conversations/"+id+"/messages/one",bob);assertEquals(200,received.statusCode());assertTrue(received.body().contains("hello"));
-        assertEquals(404,post("/api/direct-conversations",IdentityHttpTest.jwtWithTenant("other"),"{\"targetSubjectId\":\"peer\"}").statusCode());
+        assertEquals(404,post("/api/direct-conversations",OidcTestSupport.jwtWithTenant("other"),"{\"targetSubjectId\":\"peer\"}").statusCode());
         eligible.set(false);assertEquals(404,post("/api/direct-conversations",alice,"{\"targetSubjectId\":\"peer\"}").statusCode());eligible.set(true);
         try(var c=dataSource.getConnection();var s=c.createStatement()){s.executeUpdate("UPDATE msgflow_core_membership SET active=FALSE WHERE subject_id='peer'");}
         assertEquals(404,get("/api/conversations/"+id+"/messages/one",bob).statusCode());

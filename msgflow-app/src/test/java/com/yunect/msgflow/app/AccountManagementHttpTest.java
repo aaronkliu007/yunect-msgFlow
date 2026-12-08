@@ -27,18 +27,18 @@ import static org.junit.jupiter.api.Assertions.*;
     "yun.oidc.jwk-set-uri=https://identity.example.test/oauth2/jwks","server.forward-headers-strategy=framework",
     "msgflow.accounts.enabled=true","msgflow.identity.introspection-uri=https://identity.example.test/oauth2/introspect",
     "msgflow.identity.introspection-client-id=test-client","msgflow.identity.introspection-client-secret=test-secret"})
-@Import({IdentityHttpTest.TestJwks.class,AccountManagementHttpTest.AccountFixture.class})
+@Import({OidcTestSupport.TestJwks.class,AccountManagementHttpTest.AccountFixture.class})
 class AccountManagementHttpTest {
     @LocalServerPort int port;
-    @Autowired IdentityHttpTest.Status identityStatus;
+    @Autowired OidcTestSupport.Status identityStatus;
     @Test void requiresSecureAuthenticatedAccountAdministrator() throws Exception {
-        String owner=IdentityHttpTest.jwtForSubject("employee"),peer=IdentityHttpTest.jwtForSubject("peer");
+        String owner=OidcTestSupport.jwtForSubject("employee"),peer=OidcTestSupport.jwtForSubject("peer");
         String create="{\"loginName\":\"peer-login\",\"subjectId\":\"peer\",\"password\":\"valid-pass-123\"}";
         assertEquals(401,request("POST","/api/accounts",null,create,true).statusCode());
         assertEquals(403,request("POST","/api/accounts",owner,create,false).statusCode());
-        assertEquals(403,request("POST","/api/accounts",IdentityHttpTest.jwt(false,"msgflow-api","at+jwt",false),create,true).statusCode());
+        assertEquals(403,request("POST","/api/accounts",OidcTestSupport.jwt(false,"msgflow-api","at+jwt",false),create,true).statusCode());
         assertEquals(403,request("POST","/api/accounts",peer,create,true).statusCode());
-        assertEquals(403,request("POST","/api/accounts",IdentityHttpTest.jwtWithTenant("other"),create,true).statusCode());
+        assertEquals(403,request("POST","/api/accounts",OidcTestSupport.jwtWithTenant("other"),create,true).statusCode());
         var weak=request("POST","/api/accounts",owner,"{\"loginName\":\"peer-login\",\"subjectId\":\"peer\",\"password\":\"weak\"}",true);
         assertEquals(400,weak.statusCode());assertFalse(weak.body().contains("weak"));
         var made=request("POST","/api/accounts",owner,create,true);assertEquals(204,made.statusCode());assertTrue(made.headers().firstValue("Cache-Control").orElse("").contains("no-store"));

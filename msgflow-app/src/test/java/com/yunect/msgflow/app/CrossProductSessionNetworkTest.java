@@ -46,7 +46,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
     "msgflow.core.storage.enabled=true","msgflow.modules.workflow.enabled=true","msgflow.modules.workflow.links.enabled=true",
     "msgflow.modules.workflow.handoff.enabled=true","msgflow.devflow.web-origin=https://devflow.example.test",
     "msgflow.devflow.authorization.enabled=true","msgflow.devflow.origin=https://devflow.example.test"})
-@Import({IdentityHttpTest.TestJwks.class,DesktopAuthorizationCodeHttpTest.Fixture.class,CrossProductSessionNetworkTest.Fixture.class})
+@Import({OidcTestSupport.TestJwks.class,DesktopAuthorizationCodeHttpTest.Fixture.class,CrossProductSessionNetworkTest.Fixture.class})
 class CrossProductSessionNetworkTest {
     @LocalServerPort int port;
     @Autowired @Qualifier("dataSource") DataSource core;

@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
     "yun.oidc.jwk-set-uri=https://identity.example.test/oauth2/jwks", "msgflow.core.storage.enabled=true",
     "msgflow.modules.workflow.enabled=true", "msgflow.modules.workflow.links.enabled=true", "msgflow.modules.workflow.creation.enabled=true", "msgflow.identity.introspection-uri=https://identity.example.test/oauth2/introspect",
     "msgflow.identity.introspection-client-id=test-client", "msgflow.identity.introspection-client-secret=test-secret"})
-@Import({IdentityHttpTest.TestJwks.class, WorkflowHttpTest.TestLinks.class})
+@Import({OidcTestSupport.TestJwks.class, WorkflowHttpTest.TestLinks.class})
 class WorkflowHttpTest {
     @LocalServerPort int port;
     @Autowired DataSource dataSource;
@@ -30,9 +30,9 @@ class WorkflowHttpTest {
             s.execute("INSERT INTO msgflow_core_membership VALUES ('https://identity.example.test','tenant','room','employee', TIMESTAMP '2020-01-01 00:00:00', FALSE, TRUE)");
             s.execute("INSERT INTO msgflow_core_message VALUES ('https://identity.example.test','tenant','room','m1', TIMESTAMP '2026-01-01 00:00:00', 'decision','employee')");
         }
-        String token = IdentityHttpTest.jwt(true, "msgflow-api", "at+jwt", false);
+        String token = OidcTestSupport.jwt(true, "msgflow-api", "at+jwt", false);
         assertEquals(401, prepare(null, "{\"messageIds\":[\"m1\"]}").statusCode());
-        assertEquals(404, prepare(IdentityHttpTest.jwtWithTenant("different-tenant"), "{\"messageIds\":[\"m1\"]}").statusCode());
+        assertEquals(404, prepare(OidcTestSupport.jwtWithTenant("different-tenant"), "{\"messageIds\":[\"m1\"]}").statusCode());
         var draft = prepare(token, "{\"messageIds\":[\"m1\"]}");
         assertEquals(200, draft.statusCode()); assertTrue(draft.body().contains("decision")); assertTrue(draft.body().contains("m1"));
         assertEquals(404, prepare(token, "{\"messageIds\":[\"m1\",\"missing\"]}").statusCode());
@@ -46,7 +46,7 @@ class WorkflowHttpTest {
             s.execute("INSERT INTO msgflow_core_membership VALUES ('https://identity.example.test','tenant','linked-room','employee',TIMESTAMP '2020-01-01 00:00:00',FALSE,TRUE)");
             s.execute("INSERT INTO msgflow_core_message VALUES ('https://identity.example.test','tenant','linked-room','m-link',TIMESTAMP '2026-01-01 00:00:00','private decision','employee'), ('https://identity.example.test','tenant','linked-room','m-other',TIMESTAMP '2026-01-01 00:00:00','second','employee')");
         }
-        String token=IdentityHttpTest.jwt(true,"msgflow-api","at+jwt",false);
+        String token=OidcTestSupport.jwt(true,"msgflow-api","at+jwt",false);
         String path="/api/work-items/project/48ce90ea-6206-46a6-b00a-a2c7356a9046/discussion-source";
         String body="{\"conversationId\":\"linked-room\",\"messageIds\":[\"m-link\"]}";
         assertEquals(401,request("POST",path,null,body).statusCode());
@@ -68,13 +68,13 @@ class WorkflowHttpTest {
             s.execute("INSERT INTO msgflow_core_membership VALUES ('https://identity.example.test','tenant','creation-room','employee',TIMESTAMP '2020-01-01 00:00:00',FALSE,TRUE)");
             s.execute("INSERT INTO msgflow_core_message VALUES ('https://identity.example.test','tenant','creation-room','create-m1',TIMESTAMP '2026-01-01 00:00:00','decision','employee')");
         }
-        var token=IdentityHttpTest.jwt(true,"msgflow-api","at+jwt",false);var id=java.util.UUID.randomUUID();String path="/api/discussion-work-items";
+        var token=OidcTestSupport.jwt(true,"msgflow-api","at+jwt",false);var id=java.util.UUID.randomUUID();String path="/api/discussion-work-items";
         String body="{\"operationId\":\""+id+"\",\"projectId\":\"project\",\"title\":\"跟进问题\",\"type\":\"TASK\",\"conversationId\":\"creation-room\",\"messageIds\":[\"create-m1\"]}";
         assertEquals(401,request("POST",path,null,body).statusCode());
         var first=request("POST",path,token,body);assertEquals(200,first.statusCode());assertTrue(first.body().contains("CREATED_PENDING"));assertEquals(1,created.get());
         var retryPath=path+"/"+id+"/retry-link";
         assertEquals(401,request("POST",retryPath,null,"{}").statusCode());
-        assertEquals(404,request("POST",retryPath,IdentityHttpTest.jwtWithTenant("different-tenant"),"{}").statusCode());
+        assertEquals(404,request("POST",retryPath,OidcTestSupport.jwtWithTenant("different-tenant"),"{}").statusCode());
         allowed.set(true);var retry=request("POST",retryPath,token,"{}");assertEquals(200,retry.statusCode());assertTrue(retry.body().contains("LINKED"));assertEquals(1,created.get());
         assertEquals(409,request("POST",path,token,body.replace("跟进问题","其他标题")).statusCode());
         var source=request("GET","/api/work-items/project/"+id+"/discussion-source",token,null);assertEquals(200,source.statusCode());assertTrue(source.body().contains("create-m1"));

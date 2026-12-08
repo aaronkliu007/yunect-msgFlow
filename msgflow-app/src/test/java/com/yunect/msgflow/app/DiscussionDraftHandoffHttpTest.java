@@ -34,7 +34,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
     "yun.oidc.jwk-set-uri=https://identity.example.test/oauth2/jwks","msgflow.core.storage.enabled=true","msgflow.modules.workflow.enabled=true",
     "msgflow.modules.workflow.handoff.enabled=true","msgflow.devflow.web-origin=https://devflow.example.test","msgflow.identity.introspection-uri=https://identity.example.test/oauth2/introspect",
     "msgflow.identity.introspection-client-id=test-client","msgflow.identity.introspection-client-secret=test-secret"})
-@Import({IdentityHttpTest.TestJwks.class,DiscussionDraftHandoffHttpTest.Fixture.class})
+@Import({OidcTestSupport.TestJwks.class,DiscussionDraftHandoffHttpTest.Fixture.class})
 class DiscussionDraftHandoffHttpTest {
     private static final RSAKey KEY=key();private static final UUID DRAFT=UUID.fromString("48ce90ea-6206-46a6-b00a-a2c7356a9046");
     private static final AtomicInteger sent=new AtomicInteger();private static final AtomicBoolean available=new AtomicBoolean(true);
@@ -46,7 +46,7 @@ class DiscussionDraftHandoffHttpTest {
             s.execute("INSERT INTO msgflow_core_membership VALUES ('https://identity.example.test','tenant','room-handoff','employee',TIMESTAMP '2020-01-01 00:00:00',FALSE,TRUE)");
             s.execute("INSERT INTO msgflow_core_message VALUES ('https://identity.example.test','tenant','room-handoff','m1',TIMESTAMP '2026-01-01 00:00:00','private source','employee')");
         }
-        var employee=IdentityHttpTest.jwt(true,"msgflow-api","at+jwt",false);
+        var employee=OidcTestSupport.jwt(true,"msgflow-api","at+jwt",false);
         var body="{\"draftId\":\""+DRAFT+"\",\"projectId\":\"project\",\"conversationId\":\"room-handoff\",\"messageIds\":[\"m1\"],\"text\":\"user edited\"}";
         assertEquals(401,request(null,body).statusCode());
         var success=request(employee,body);assertEquals(200,success.statusCode());assertTrue(success.body().contains("https://devflow.example.test/#/discussion-draft?tenant=tenant&project=project&id="+DRAFT));assertFalse(success.body().contains("private source"));assertFalse(success.body().contains("user edited"));assertEquals(1,sent.get());

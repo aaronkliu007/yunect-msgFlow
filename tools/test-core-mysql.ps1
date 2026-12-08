@@ -86,9 +86,7 @@ try {
             $reportPath = 'msgflow-app/target/surefire-reports/TEST-com.yunect.msgflow.app.MySqlApplicationStorageTest.xml'
             $expectedTests = 1
         } elseif ($Http) {
-            & mvn -B -ntp -pl msgflow-app -am '-Dtest=IdentityHttpTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
-            $reportPath = 'msgflow-app/target/surefire-reports/TEST-com.yunect.msgflow.app.IdentityHttpTest.xml'
-            $expectedTests = 4
+            throw '-Http was removed together with IdentityHttpTest (legacy OIDC scenario); msgFlow uses its own accounts. Use tools/test-local-chat-mysql.ps1 instead.'
         } else {
             & mvn -B -ntp -pl msgflow-core -am '-Dtest=MySqlIdentityIsolationTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
             $reportPath = 'msgflow-core/target/surefire-reports/TEST-com.yunect.msgflow.core.MySqlIdentityIsolationTest.xml'

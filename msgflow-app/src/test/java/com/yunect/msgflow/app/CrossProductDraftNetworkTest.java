@@ -33,7 +33,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
     "yun.oidc.jwk-set-uri=https://identity.example.test/oauth2/jwks","msgflow.core.storage.enabled=true","msgflow.modules.workflow.enabled=true",
     "msgflow.modules.workflow.links.enabled=true","msgflow.modules.workflow.handoff.enabled=true","msgflow.devflow.web-origin=https://devflow.example.test",
     "msgflow.identity.introspection-uri=https://identity.example.test/oauth2/introspect","msgflow.identity.introspection-client-id=test-client","msgflow.identity.introspection-client-secret=test-secret"})
-@Import({IdentityHttpTest.TestJwks.class,CrossProductDraftNetworkTest.Fixture.class})
+@Import({OidcTestSupport.TestJwks.class,CrossProductDraftNetworkTest.Fixture.class})
 class CrossProductDraftNetworkTest {
     @LocalServerPort int port;
     @Autowired @Qualifier("dataSource") DataSource core;
@@ -42,7 +42,7 @@ class CrossProductDraftNetworkTest {
         var fixture=metadata();assertNotNull(fixture.get("serverType"));assertEquals("embedded-servlet",fixture.get("serverType").asString());
         int devPort=fixture.get("port").asInt();assertTrue(devPort>0&&devPort<65536);var devOrigin=URI.create("http://127.0.0.1:"+devPort);
         String devToken=fixture.get("token").asString(),control=fixture.get("control").asString();
-        String msgToken=IdentityHttpTest.jwtForClient("msgflow-api","desktop","session-a");
+        String msgToken=OidcTestSupport.jwtForClient("msgflow-api","desktop","session-a");
         try(var c=core.getConnection();var s=c.createStatement()){
             s.execute("INSERT INTO msgflow_core_membership VALUES ('https://identity.example.test','tenant','room','employee',TIMESTAMP '2020-01-01 00:00:00',TRUE,TRUE)");
             s.execute("INSERT INTO msgflow_core_membership VALUES ('https://identity.example.test','tenant','room','peer',TIMESTAMP '2020-01-01 00:00:00',TRUE,TRUE)");
@@ -54,9 +54,9 @@ class CrossProductDraftNetworkTest {
         assertEquals(200,msg("POST","/api/conversations/room/messages",msgToken,message).statusCode());
         var written=msg("GET","/api/conversations/room/messages/m1",msgToken,null);
         assertEquals(200,written.statusCode());assertTrue(written.body().contains("private source"));
-        var peer=msg("GET","/api/conversations/room/messages/m1",IdentityHttpTest.jwtForSubject("peer"),null);
+        var peer=msg("GET","/api/conversations/room/messages/m1",OidcTestSupport.jwtForSubject("peer"),null);
         assertEquals(200,peer.statusCode());assertTrue(peer.body().contains("private source"));
-        assertEquals(404,msg("GET","/api/conversations/room/messages/m1",IdentityHttpTest.jwtWithTenant("other"),null).statusCode());
+        assertEquals(404,msg("GET","/api/conversations/room/messages/m1",OidcTestSupport.jwtWithTenant("other"),null).statusCode());
         var draftId=UUID.randomUUID();String body="{\"draftId\":\""+draftId+"\",\"projectId\":\"project\",\"conversationId\":\"room\",\"messageIds\":[\"m1\"],\"text\":\"edited content\"}";
         var handoff=msg("POST","/api/discussion-draft-handoffs",msgToken,body);assertEquals(200,handoff.statusCode());assertFalse(handoff.body().contains("private source"));
         assertEquals(200,msg("GET","/api/discussion-draft-handoffs/"+draftId+"?projectId=project",msgToken,null).statusCode());

@@ -25,17 +25,17 @@ import static org.junit.jupiter.api.Assertions.*;
     "msgflow.accounts.enabled=true","msgflow.accounts.internal.enabled=true","msgflow.accounts.internal.client-id=identity-service",
     "msgflow.identity.introspection-uri=https://identity.example.test/oauth2/introspect",
     "msgflow.identity.introspection-client-id=test-client","msgflow.identity.introspection-client-secret=test-secret"})
-@Import({IdentityHttpTest.TestJwks.class,AccountManagementHttpTest.AccountFixture.class,InternalAccountHttpTest.Limiter.class})
+@Import({OidcTestSupport.TestJwks.class,AccountManagementHttpTest.AccountFixture.class,InternalAccountHttpTest.Limiter.class})
 class InternalAccountHttpTest {
     @LocalServerPort int port;
-    @Autowired IdentityHttpTest.Status status;
+    @Autowired OidcTestSupport.Status status;
     @Test void verifiedMachineCanAuthenticateAndCheckStateButEmployeesAndRevokedTokensCannot() throws Exception {
         String path="/internal/identity/accounts/authenticate";
         String body="{\"tenantId\":\"tenant\",\"loginName\":\"admin-login\",\"password\":\"initial-pass-123\"}";
-        String machine=IdentityHttpTest.machineJwt("identity-service","tenant","msgflow.account.verify");
+        String machine=OidcTestSupport.machineJwt("identity-service","tenant","msgflow.account.verify");
         assertEquals(401,post(path,null,body,true).statusCode());
-        assertEquals(403,post(path,IdentityHttpTest.jwtForSubject("employee"),body,true).statusCode());
-        assertEquals(403,post(path,IdentityHttpTest.machineJwt("identity-service","tenant","msgflow.read"),body,true).statusCode());
+        assertEquals(403,post(path,OidcTestSupport.jwtForSubject("employee"),body,true).statusCode());
+        assertEquals(403,post(path,OidcTestSupport.machineJwt("identity-service","tenant","msgflow.read"),body,true).statusCode());
         assertEquals(403,post(path,machine,body,false).statusCode());
         var ok=post(path,machine,body,true); assertEquals(200,ok.statusCode());
         assertTrue(ok.body().contains("employee"));assertTrue(ok.body().contains("credentialVersion"));

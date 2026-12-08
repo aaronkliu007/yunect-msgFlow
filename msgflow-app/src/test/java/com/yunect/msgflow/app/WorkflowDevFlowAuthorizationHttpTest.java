@@ -39,7 +39,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
     "msgflow.modules.workflow.enabled=true","msgflow.modules.workflow.links.enabled=true",
     "msgflow.identity.introspection-uri=https://identity.example.test/oauth2/introspect",
     "msgflow.identity.introspection-client-id=test-client","msgflow.identity.introspection-client-secret=test-secret"})
-@Import({IdentityHttpTest.TestJwks.class,WorkflowDevFlowAuthorizationHttpTest.TestConfig.class})
+@Import({OidcTestSupport.TestJwks.class,WorkflowDevFlowAuthorizationHttpTest.TestConfig.class})
 class WorkflowDevFlowAuthorizationHttpTest {
     private static final String ITEM="48ce90ea-6206-46a6-b00a-a2c7356a9046";
     private static final RSAKey KEY=key();
@@ -53,7 +53,7 @@ class WorkflowDevFlowAuthorizationHttpTest {
             s.execute("INSERT INTO msgflow_core_membership VALUES ('https://identity.example.test','tenant','room-link','employee',TIMESTAMP '2020-01-01 00:00:00',FALSE,TRUE)");
             s.execute("INSERT INTO msgflow_core_message VALUES ('https://identity.example.test','tenant','room-link','source-1',TIMESTAMP '2026-01-01 00:00:00','private decision','employee')");
         }
-        String msgToken=IdentityHttpTest.jwt(true,"msgflow-api","at+jwt",false);
+        String msgToken=OidcTestSupport.jwt(true,"msgflow-api","at+jwt",false);
         String path="/api/work-items/project/"+ITEM+"/discussion-source";
         String body="{\"conversationId\":\"room-link\",\"messageIds\":[\"source-1\"]}";
         assertEquals(200,request("POST",path,msgToken,body).statusCode());

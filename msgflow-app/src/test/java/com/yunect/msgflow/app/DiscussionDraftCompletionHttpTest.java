@@ -34,7 +34,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
     "yun.oidc.jwk-set-uri=https://identity.example.test/oauth2/jwks","msgflow.core.storage.enabled=true","msgflow.modules.workflow.enabled=true",
     "msgflow.modules.workflow.links.enabled=true","msgflow.modules.workflow.handoff.enabled=true","msgflow.modules.workflow.cards.enabled=true","msgflow.devflow.web-origin=https://devflow.example.test",
     "msgflow.identity.introspection-uri=https://identity.example.test/oauth2/introspect","msgflow.identity.introspection-client-id=test-client","msgflow.identity.introspection-client-secret=test-secret"})
-@Import({IdentityHttpTest.TestJwks.class,DiscussionDraftCompletionHttpTest.Fixture.class})
+@Import({OidcTestSupport.TestJwks.class,DiscussionDraftCompletionHttpTest.Fixture.class})
 class DiscussionDraftCompletionHttpTest {
     private static final RSAKey KEY=key();private static final UUID DRAFT=UUID.fromString("48ce90ea-6206-46a6-b00a-a2c7356a9046"),ITEM=UUID.fromString("48ce90ea-6206-46a6-b00a-a2c7356a9047");
     private static final AtomicBoolean complete=new AtomicBoolean(),itemAllowed=new AtomicBoolean();
@@ -45,7 +45,7 @@ class DiscussionDraftCompletionHttpTest {
             s.execute("INSERT INTO msgflow_core_membership VALUES ('https://identity.example.test','tenant','complete-room','employee',TIMESTAMP '2020-01-01 00:00:00',FALSE,TRUE)");
             s.execute("INSERT INTO msgflow_core_message VALUES ('https://identity.example.test','tenant','complete-room','source',TIMESTAMP '2026-01-01 00:00:00','private message','employee')");
         }
-        String token=IdentityHttpTest.jwt(true,"msgflow-api","at+jwt",false);String path="/api/discussion-draft-handoffs/"+DRAFT+"/complete";String body="{\"projectId\":\"project\"}";
+        String token=OidcTestSupport.jwt(true,"msgflow-api","at+jwt",false);String path="/api/discussion-draft-handoffs/"+DRAFT+"/complete";String body="{\"projectId\":\"project\"}";
         assertEquals(401,post(path,null,body).statusCode());assertEquals(404,post(path,token,body).statusCode());
         complete.set(true);var linked=post(path,token,body);assertEquals(200,linked.statusCode());assertTrue(linked.body().contains(ITEM.toString()));assertFalse(linked.body().contains("private message"));
         assertEquals(200,post(path,token,body).statusCode());

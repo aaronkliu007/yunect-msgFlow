@@ -48,13 +48,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     "msgflow.identity.introspection-uri=https://identity.example.test/oauth2/introspect",
     "msgflow.identity.introspection-client-id=test-client","msgflow.identity.introspection-client-secret=test-secret",
     "msgflow.im.credentials.enabled=true"})
-@Import({IdentityHttpTest.TestJwks.class,DesktopSessionHttpTest.TestPorts.class})
+@Import({OidcTestSupport.TestJwks.class,DesktopSessionHttpTest.TestPorts.class})
 class DesktopSessionHttpTest {
     @Autowired WebApplicationContext context;
     @Autowired DataSource dataSource;
     @Autowired OAuth2AuthorizedClientRepository clients;
     @Autowired ClientRegistrationRepository registrations;
-    @Autowired IdentityHttpTest.Status status;
+    @Autowired OidcTestSupport.Status status;
     @Test void sessionUsesLiveAccessTokenAndKeepsCsrfAndTenantBoundaries() throws Exception {
         status.active.set(true);status.unavailable.set(false);
         try(var c=dataSource.getConnection()) {
@@ -64,7 +64,7 @@ class DesktopSessionHttpTest {
         try(var c=dataSource.getConnection();var s=c.createStatement()) {s.execute("INSERT INTO msgflow_core_membership VALUES ('https://identity.example.test','tenant','room','employee',TIMESTAMP '2020-01-01 00:00:00',FALSE,TRUE)");}
         var now=Instant.now();var auth=login(now,"tenant");var session=new MockHttpSession();
         var source=new MockHttpServletRequest();source.setSession(session);
-        var token=IdentityHttpTest.jwt(true,"msgflow-api","at+jwt",false);
+        var token=OidcTestSupport.jwt(true,"msgflow-api","at+jwt",false);
         clients.saveAuthorizedClient(new OAuth2AuthorizedClient(registrations.findByRegistrationId("msgflow"),auth.getName(),
             new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER,token,now.minusSeconds(1),now.plusSeconds(120),Set.of("openid"))),auth,source,new MockHttpServletResponse());
         var mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
@@ -87,12 +87,12 @@ class DesktopSessionHttpTest {
         mvc.perform(get("/api/contacts").servletPath("/api/contacts").session(session).with(authentication(auth)).param("keyword","同事")).andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("peer")));
         mvc.perform(get("/api/devflow/session").servletPath("/api/devflow/session").session(session).with(authentication(auth)))
             .andExpect(status().isOk()).andExpect(content().json("{\"connected\":false}"));
-        var devToken=IdentityHttpTest.jwtForClient("devflow-api","dev-client");
+        var devToken=OidcTestSupport.jwtForClient("devflow-api","dev-client");
         clients.saveAuthorizedClient(new OAuth2AuthorizedClient(registrations.findByRegistrationId("devflow"),auth.getName(),
             new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER,devToken,now.minusSeconds(1),now.plusSeconds(120),Set.of("openid"))),auth,source,new MockHttpServletResponse());
         mvc.perform(get("/api/devflow/session").servletPath("/api/devflow/session").session(session).with(authentication(auth)))
             .andExpect(status().isOk()).andExpect(content().json("{\"connected\":true}"));
-        var differentSession=IdentityHttpTest.jwtForClient("devflow-api","dev-client","another-session");
+        var differentSession=OidcTestSupport.jwtForClient("devflow-api","dev-client","another-session");
         clients.saveAuthorizedClient(new OAuth2AuthorizedClient(registrations.findByRegistrationId("devflow"),auth.getName(),
             new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER,differentSession,now.minusSeconds(1),now.plusSeconds(120),Set.of("openid"))),auth,source,new MockHttpServletResponse());
         mvc.perform(get("/api/devflow/session").servletPath("/api/devflow/session").session(session).with(authentication(auth)))
