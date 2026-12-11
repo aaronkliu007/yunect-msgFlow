@@ -12,7 +12,7 @@
 - `msgflow-notification-api` / `msgflow-notification`：可选通知预览能力，通过核心公开契约获取当前授权可见内容，不查询核心私有表。模块默认关闭，启用时必须装配核心授权实现；当前应用尚未装配该实现。
 - `msgflow-workflow-api` / `msgflow-workflow`：可选工作协作模块，基于核心授权消息生成草稿，支持交接到 DevFlow 确认创建、关联讨论及发送工作项卡片；采用 msgFlow Open API 与 DevFlow 对接；独立权限及跨产品 HTTPS 测试已覆盖，实际部署尚未验收。
 - `msgflow-im-easemob-web`：可选环信 Web SDK 适配器，连接与刷新提示已接入桌面页面，并与账号映射分别完成本地模拟测试；真实环信联调尚未完成。见 [环信测试接入计划](docs/architecture/环信测试接入计划.md)。
-- `msgflow-im-delivery`：可选提醒投递模块，通过核心公开契约领取任务并调用可替换传输接口；默认未安装、未启用，目前没有供应商实现和自动调度。
+- `msgflow-im-delivery`：可选提醒投递模块，通过核心公开契约领取任务并调用可替换传输接口；默认未安装、未启用；已提供可选轮询调度和环信适配，单聊与群聊的刷新提示仅完成本地测试，真实环信服务尚未联调。
 - `msgflow-app`：组合根，校验基础模块及可选模块安装情况；默认只绑定本机，提供 msgFlow 自有登录。可显式启用初步消息读写及员工目录，但必须由部署组合提供核心专属数据源；初步桌面页面提供登录、查找同事、目录维护、单聊、群聊及工作项交接；群主可添加或移除成员，群管理员设置和群主交接尚未实现。页面采用定时同步，真实 IM 实时通信和完整客户端尚未完成。
 - Maven profile `notification` 将可选实现装入应用；配置 `msgflow.modules.notification.enabled=true` 才启用，缺少核心授权实现时必须启动失败。默认包不装入该实现。
 - 应用依赖 Foundation JDBC MySQL starter，部署者显式配置核心专属数据源和账户；不会自动创建表。Maven profile `workflow` 将工作协作实现装入应用；`msgflow.modules.workflow.enabled=true` 才启用，缺少核心批量授权实现时启动失败。默认包不装入该实现；启用后提供基于消息授权的草稿接口；工作项创建与关联须另行显式启用和配置；跨产品回链已在隔离测试环境验证，实际部署仍需验收。

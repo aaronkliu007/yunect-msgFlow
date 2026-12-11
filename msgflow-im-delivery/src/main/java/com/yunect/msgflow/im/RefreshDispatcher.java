@@ -26,7 +26,7 @@ public final class RefreshDispatcher {
         }
     }
     private static List<ChatIdentity> checked(List<ChatIdentity> values,List<ChatIdentity> original){
-        if(values==null||values.size()>2||values.stream().anyMatch(Objects::isNull)||new HashSet<>(values).size()!=values.size())throw new IllegalStateException("Invalid recipients");
+        if(values==null||values.size()>MessageRefreshQueue.MAX_RECIPIENTS||values.stream().anyMatch(Objects::isNull)||new HashSet<>(values).size()!=values.size())throw new IllegalStateException("Invalid recipients");
         ChatIdentity scope=original!=null&&!original.isEmpty()?original.getFirst():values.isEmpty()?null:values.getFirst();
         if(scope!=null&&values.stream().anyMatch(value->!scope.issuer().equals(value.issuer())||!scope.tenantId().equals(value.tenantId())))throw new IllegalStateException("Invalid recipients");
         return List.copyOf(values);

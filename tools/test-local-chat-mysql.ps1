@@ -1,4 +1,5 @@
-param([string]$Image = 'mysql:8.4.13', [switch]$Workflow, [switch]$OpenGrant, [switch]$ServeOpenApi, [switch]$PackagedTrial, [switch]$ServePackagedOpenApi, [switch]$PackagedStandalone, [switch]$UseExistingJar)
+param([string]$Image = 'mysql:8.4.13', [switch]$Workflow, [switch]$OpenGrant, [switch]$ServeOpenApi, [switch]$PackagedTrial, [switch]$ServePackagedOpenApi, [switch]$PackagedStandalone, [switch]$UseExistingJar, [string]$ContainerImage)
+if($ContainerImage -and !(($PackagedTrial -or $ServePackagedOpenApi) -and $UseExistingJar)){throw 'ContainerImage requires a packaged test and UseExistingJar.'}
 if($Workflow -and $OpenGrant){throw 'Choose one test mode.'}
 if(($ServeOpenApi -or $PackagedTrial -or $ServePackagedOpenApi) -and -not $OpenGrant){throw 'This test mode requires OpenGrant.'}
 if($PackagedStandalone -and ($Workflow -or $OpenGrant)){throw 'PackagedStandalone must run without optional workflow storage.'}
@@ -12,9 +13,12 @@ if($PackagedTrial -or $ServePackagedOpenApi -or $PackagedStandalone){
     try{ & mvn -B -ntp -Pworkflow -pl msgflow-app -am '-DskipTests' package; if($LASTEXITCODE -ne 0){throw 'Could not build the packaged product.'} }finally{Pop-Location}}
 }
 $container = 'msgflow-local-chat-test-' + [Guid]::NewGuid().ToString('N').Substring(0,12)
-$names = @('MYSQL_ROOT_PASSWORD','MYSQL_PASSWORD','MYSQL_PWD','MSGFLOW_LOCAL_TEST_CORE_URL','MSGFLOW_LOCAL_TEST_CORE_USER','MSGFLOW_LOCAL_TEST_CORE_PASSWORD','MSGFLOW_LOCAL_TEST_ACCOUNT_URL','MSGFLOW_LOCAL_TEST_ACCOUNT_USER','MSGFLOW_LOCAL_TEST_ACCOUNT_PASSWORD','MSGFLOW_TEST_WORKFLOW_MYSQL_URL','MSGFLOW_TEST_WORKFLOW_MYSQL_USER','MSGFLOW_TEST_WORKFLOW_MYSQL_PASSWORD')
+$network = 'msgflow-chat-net-' + [Guid]::NewGuid().ToString('N').Substring(0,12)
+$names = @('MYSQL_ROOT_PASSWORD','MYSQL_PASSWORD','MYSQL_PWD','MSGFLOW_LOCAL_TEST_CORE_URL','MSGFLOW_LOCAL_TEST_CORE_USER','MSGFLOW_LOCAL_TEST_CORE_PASSWORD','MSGFLOW_LOCAL_TEST_ACCOUNT_URL','MSGFLOW_LOCAL_TEST_ACCOUNT_USER','MSGFLOW_LOCAL_TEST_ACCOUNT_PASSWORD','MSGFLOW_TEST_WORKFLOW_MYSQL_URL','MSGFLOW_TEST_WORKFLOW_MYSQL_USER','MSGFLOW_TEST_WORKFLOW_MYSQL_PASSWORD','MSGFLOW_TEST_CONTAINER_IMAGE','MSGFLOW_TEST_CONTAINER_NETWORK')
 $original = @{}; foreach($name in $names){$original[$name]=[Environment]::GetEnvironmentVariable($name,'Process')}
 try {
+    [Environment]::SetEnvironmentVariable('MSGFLOW_TEST_CONTAINER_IMAGE',$null,'Process')
+    [Environment]::SetEnvironmentVariable('MSGFLOW_TEST_CONTAINER_NETWORK',$null,'Process')
     $env:MYSQL_ROOT_PASSWORD=[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
     $env:MYSQL_PASSWORD=[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
     $env:MYSQL_PWD=$env:MYSQL_ROOT_PASSWORD
@@ -24,7 +28,14 @@ try {
     $env:MSGFLOW_LOCAL_TEST_ACCOUNT_PASSWORD=[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
     & docker image inspect $Image *> $null
     if($LASTEXITCODE -ne 0){throw 'Local MySQL test image is unavailable.'}
-    & docker run -d --rm --name $container --tmpfs '/var/lib/mysql:rw' -e MYSQL_ROOT_PASSWORD -e MYSQL_PASSWORD -e MYSQL_USER=msgflow_core_test -e MYSQL_DATABASE=msgflow_test -p '127.0.0.1::3306' $Image *> $null
+    $networkArgs=@()
+    if($ContainerImage){
+        & docker network create $network *> $null
+        if($LASTEXITCODE -ne 0){throw 'Cannot create isolated test network.'}
+        $networkArgs=@('--network',$network,'--network-alias','mysql')
+        $env:MSGFLOW_TEST_CONTAINER_IMAGE=$ContainerImage;$env:MSGFLOW_TEST_CONTAINER_NETWORK=$network
+    }
+    & docker run -d --rm --name $container @networkArgs --tmpfs '/var/lib/mysql:rw' -e MYSQL_ROOT_PASSWORD -e MYSQL_PASSWORD -e MYSQL_USER=msgflow_core_test -e MYSQL_DATABASE=msgflow_test -p '127.0.0.1::3306' $Image *> $null
     if($LASTEXITCODE -ne 0){throw 'Cannot start isolated test container.'}
     $ready=$false
     for($attempt=0;$attempt -lt 120;$attempt++){& docker exec -e MYSQL_PWD $container mysqladmin ping -h 127.0.0.1 -u root --silent *> $null;if($LASTEXITCODE -eq 0){$ready=$true;break};Start-Sleep -Seconds 1}
@@ -62,10 +73,11 @@ try {
         if($LASTEXITCODE -ne 0){throw 'Local account and chat MySQL test failed.'}
         [xml]$report=Get-Content -Raw "msgflow-app/target/surefire-reports/TEST-com.yunect.msgflow.app.$test.xml"
         if([int]$report.testsuite.tests -ne 1 -or [int]$report.testsuite.failures -ne 0 -or [int]$report.testsuite.errors -ne 0 -or [int]$report.testsuite.skipped -ne 0){throw 'Test did not complete.'}
-        if($PackagedStandalone){Write-Output 'PASS: packaged local chat without DevFlow, Identity, workflow or external IM.'}elseif($PackagedTrial){Write-Output 'PASS: packaged msgFlow product with isolated MySQL databases.'}elseif($ServePackagedOpenApi){Write-Output 'PASS: packaged msgFlow HTTPS harness with isolated MySQL databases.'}elseif($ServeOpenApi){Write-Output 'PASS: msgFlow HTTPS harness with isolated MySQL databases.'}elseif($OpenGrant){Write-Output 'PASS: product API key and authorized discussion handoff with isolated MySQL databases.'}elseif($Workflow){Write-Output 'PASS: authorized discussion draft and revocation with isolated MySQL databases.'}else{Write-Output 'PASS: local accounts, employee directory, direct chat and revocation with isolated MySQL databases.'}
+        if($PackagedStandalone){Write-Output 'PASS: packaged local chat without DevFlow, Identity, workflow or external IM.'}elseif($PackagedTrial -and $ContainerImage){Write-Output 'PASS: containerized msgFlow product with isolated MySQL databases.'}elseif($PackagedTrial){Write-Output 'PASS: packaged msgFlow product with isolated MySQL databases.'}elseif($ServePackagedOpenApi){Write-Output 'PASS: packaged msgFlow HTTPS harness with isolated MySQL databases.'}elseif($ServeOpenApi){Write-Output 'PASS: msgFlow HTTPS harness with isolated MySQL databases.'}elseif($OpenGrant){Write-Output 'PASS: product API key and authorized discussion handoff with isolated MySQL databases.'}elseif($Workflow){Write-Output 'PASS: authorized discussion draft and revocation with isolated MySQL databases.'}else{Write-Output 'PASS: local accounts, employee directory, direct chat and revocation with isolated MySQL databases.'}
     } finally {Pop-Location}
 } finally {
     $ErrorActionPreference = 'Continue'
     & docker stop $container *> $null
+    if($ContainerImage){& docker network rm $network *> $null}
     foreach($name in $names){[Environment]::SetEnvironmentVariable($name,$original[$name],'Process')}
 }

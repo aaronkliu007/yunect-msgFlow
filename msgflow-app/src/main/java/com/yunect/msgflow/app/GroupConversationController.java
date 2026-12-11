@@ -43,6 +43,16 @@ final class GroupConversationController {
     }
     @PostMapping("/{id}/members/add") ResponseEntity<Void> addMember(JwtAuthenticationToken auth,@PathVariable String id,@RequestBody MemberInput input){return changeMember(auth,id,input,true);}
     @PostMapping("/{id}/members/remove") ResponseEntity<Void> removeMember(JwtAuthenticationToken auth,@PathVariable String id,@RequestBody MemberInput input){return changeMember(auth,id,input,false);}
+    @PostMapping("/{id}/owner") ResponseEntity<Void> transferOwner(JwtAuthenticationToken auth,@PathVariable String id,@RequestBody MemberInput input){
+        var actor=EmployeeIdentity.fromAuthentication(auth);if(actor.isEmpty())return failure(HttpStatus.FORBIDDEN);
+        try{if(input==null)throw new IllegalArgumentException("Invalid member");return groups.transferOwner(actor.get(),id,input.subjectId())?ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build():failure(HttpStatus.NOT_FOUND);}
+        catch(IllegalArgumentException invalid){return failure(HttpStatus.BAD_REQUEST);}catch(IllegalStateException unavailable){return failure(HttpStatus.SERVICE_UNAVAILABLE);}
+    }
+    @PostMapping("/{id}/leave") ResponseEntity<Void> leave(JwtAuthenticationToken auth,@PathVariable String id){
+        var actor=EmployeeIdentity.fromAuthentication(auth);if(actor.isEmpty())return failure(HttpStatus.FORBIDDEN);
+        try{return groups.leave(actor.get(),id)?ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build():failure(HttpStatus.NOT_FOUND);}
+        catch(IllegalArgumentException invalid){return failure(HttpStatus.BAD_REQUEST);}catch(IllegalStateException unavailable){return failure(HttpStatus.SERVICE_UNAVAILABLE);}
+    }
     private ResponseEntity<Void> changeMember(JwtAuthenticationToken auth,String id,MemberInput input,boolean adding){
         var actor=EmployeeIdentity.fromAuthentication(auth);if(actor.isEmpty())return failure(HttpStatus.FORBIDDEN);
         try{if(input==null)throw new IllegalArgumentException("Invalid member");boolean changed=adding?groups.addMember(actor.get(),id,input.subjectId()):groups.removeMember(actor.get(),id,input.subjectId());return changed?ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build():failure(HttpStatus.NOT_FOUND);}

@@ -11,9 +11,9 @@ final class IdentityController {
     @GetMapping("/api/identity/me")
     ResponseEntity<EmployeeIdentity> current(JwtAuthenticationToken authentication) {
         var actor = com.yunect.msgflow.app.EmployeeIdentity.fromAuthentication(authentication);
-        return actor.map(value -> ResponseEntity.ok(new EmployeeIdentity(value.subjectId(), value.tenantId())))
+        return actor.map(value -> ResponseEntity.ok(new EmployeeIdentity(value.subjectId(), value.tenantId(), value.issuer())))
                 .orElseGet(() -> ResponseEntity.status(403).build());
     }
 
-    record EmployeeIdentity(String subjectId, String tenantId) { }
+    record EmployeeIdentity(String subjectId, String tenantId, String issuer) { }
 }

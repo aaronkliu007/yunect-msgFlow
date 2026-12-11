@@ -7,7 +7,8 @@
       const user=current();if(closed||!user||checking)return;checking=true;onChecking();
       try{const result=await verify();if(current()!==user)return;
         if(!result||typeof result.subjectId!=='string'||typeof result.tenantId!=='string')throw new Error('Invalid identity response');
-        if(result.subjectId!==user.subjectId||result.tenantId!==user.tenantId)onInvalid();else onValid();
+        if((user.issuer!==undefined||result.issuer!==undefined)&&(typeof user.issuer!=='string'||typeof result.issuer!=='string'))throw new Error('Invalid issuer');
+        if(result.subjectId!==user.subjectId||result.tenantId!==user.tenantId||result.issuer!==user.issuer)onInvalid();else onValid();
       }catch(error){if(current()!==user)return;if(error?.login)onInvalid();else onUnavailable();}
       finally{checking=false;}
     }

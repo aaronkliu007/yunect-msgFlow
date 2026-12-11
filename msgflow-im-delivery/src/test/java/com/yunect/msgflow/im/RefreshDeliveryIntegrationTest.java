@@ -53,6 +53,26 @@ class RefreshDeliveryIntegrationTest {
             assertEquals(List.of(alice),sent);
         } finally {polling.stop();scheduler.shutdown();}
     }
+    @Test void groupMessageRefreshSkipsMemberRemovedDuringDelivery() throws Exception {
+        var ds=new JdbcDataSource();ds.setURL("jdbc:h2:mem:"+UUID.randomUUID()+";DB_CLOSE_DELAY=-1");
+        try(var c=ds.getConnection()){
+            for(var path:List.of("/db/core/V1__message_read_model.sql","/db/core/V2__direct_conversation.sql","/db/core/V3__employee_directory.sql","/db/core/V6__message_refresh_outbox.sql","/db/core/V7__group_conversation.sql"))
+                try(var input=getClass().getResourceAsStream(path)){assertNotNull(input);RunScript.execute(c,new InputStreamReader(input,StandardCharsets.UTF_8));}
+            try(var s=c.createStatement()){
+                s.execute("INSERT INTO msgflow_core_group VALUES ('https://id.test','tenant','room','Team','alice')");
+                s.execute("INSERT INTO msgflow_core_membership VALUES ('https://id.test','tenant','room','alice',TIMESTAMP '2020-01-01 00:00:00',TRUE,TRUE),('https://id.test','tenant','room','bob',TIMESTAMP '2020-01-01 00:00:00',TRUE,TRUE),('https://id.test','tenant','room','charlie',TIMESTAMP '2020-01-01 00:00:00',TRUE,TRUE)");
+                s.execute("INSERT INTO msgflow_core_employee VALUES ('https://id.test','tenant','alice','Alice','',TRUE,1),('https://id.test','tenant','bob','Bob','',TRUE,1),('https://id.test','tenant','charlie','Charlie','',TRUE,1)");
+            }
+        }
+        var clock=Clock.fixed(Instant.parse("2026-12-02T03:00:00Z"),ZoneOffset.UTC);var alice=new ChatIdentity("https://id.test","tenant","alice");
+        new JdbcMessageWriter(ds,clock,true,true).send(alice,"room","message","私密正文").orElseThrow();
+        var sent=new ArrayList<ChatIdentity>();var dispatcher=new RefreshDispatcher(new JdbcMessageRefreshQueue(ds,clock,true,true),recipient->{
+            sent.add(recipient);if(recipient.equals(alice))try(var c=ds.getConnection();var s=c.createStatement()){s.executeUpdate("UPDATE msgflow_core_membership SET active=FALSE WHERE subject_id='bob'");}catch(java.sql.SQLException failure){throw new IllegalStateException(failure);}
+        });
+        assertEquals(RefreshDispatcher.Result.DELIVERED,dispatcher.deliverOne());
+        assertEquals(List.of(alice,new ChatIdentity("https://id.test","tenant","charlie")),sent);
+        assertEquals(RefreshDispatcher.Result.IDLE,dispatcher.deliverOne());
+    }
     @Test void committedMessageIsRetriedWithoutContentAndDisabledRecipientIsSkipped() throws Exception {
         var ds=new JdbcDataSource();ds.setURL("jdbc:h2:mem:"+UUID.randomUUID()+";DB_CLOSE_DELAY=-1");
         try(var c=ds.getConnection()){

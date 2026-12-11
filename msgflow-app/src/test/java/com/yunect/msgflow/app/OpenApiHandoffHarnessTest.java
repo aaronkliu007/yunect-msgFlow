@@ -49,7 +49,7 @@ class OpenApiHandoffHarnessTest {
   p.add("server.address",()->System.getenv("MSGFLOW_CROSS_HOST"));
   if(System.getenv("MSGFLOW_CROSS_CLIENT_ORIGIN")!=null)p.add("msgflow.openapi.client-origin",()->System.getenv("MSGFLOW_CROSS_CLIENT_ORIGIN"));
   if("true".equals(System.getenv("MSGFLOW_TEST_DIRECT_API"))){p.add("msgflow.devflow.apikey.enabled",()->"true");p.add("msgflow.devflow.origin",()->"https://"+System.getenv("MSGFLOW_CROSS_HOST")+":18445");p.add("msgflow.devflow.networks",()->System.getenv("MSGFLOW_CROSS_HOST")+"/32");p.add("msgflow.devflow.web-origin",()->System.getenv("MSGFLOW_CROSS_CLIENT_ORIGIN"));}
-  if("true".equals(System.getenv("MSGFLOW_BROWSER_CHAT_TEST"))){p.add("msgflow.core.read-state.enabled",()->"true");p.add("msgflow.core.replies.enabled",()->"true");p.add("msgflow.core.direct.enabled",()->"true");p.add("msgflow.core.group.enabled",()->"true");p.add("msgflow.core.directory.enabled",()->"true");p.add("msgflow.directory.administrators",()->"chat-tenant:alice");}
+  if("true".equals(System.getenv("MSGFLOW_BROWSER_CHAT_TEST"))){p.add("msgflow.core.read-state.enabled",()->"true");p.add("msgflow.core.replies.enabled",()->"true");p.add("msgflow.core.mentions.enabled",()->"true");p.add("msgflow.core.direct.enabled",()->"true");p.add("msgflow.core.group.enabled",()->"true");p.add("msgflow.core.directory.enabled",()->"true");p.add("msgflow.directory.administrators",()->"chat-tenant:alice");}
  }
  @LocalServerPort int port; @Autowired @Qualifier("accountDataSource") DataSource accounts; @Autowired @Qualifier("dataSource") DataSource core;
  @Test void serveExplicitGrantUntilConsumerFinishes() throws Exception {

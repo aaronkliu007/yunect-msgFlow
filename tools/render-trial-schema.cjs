@@ -9,7 +9,8 @@ function renderTrialSchema(plan){
   const name=module?.module;if(!allowed.has(name)||Object.hasOwn(rendered,name)||!Array.isArray(module.files)||!module.files.length)throw Error('Invalid module');
   let previous=0;const parts=[];
   for(const file of module.files){
-   const prefix=`msgflow-${name}/src/main/resources/db/${name}/mysql/`;
+   const sourceModule=name==='easemob'?'im-easemob':name;
+   const prefix=`msgflow-${sourceModule}/src/main/resources/db/${name}/mysql/`;
    if(typeof file?.path!=='string'||!file.path.startsWith(prefix))throw Error('Invalid schema path');
    const filename=file.path.slice(prefix.length),match=/^V([1-9][0-9]*)__([A-Za-z0-9_]+)\.sql$/.exec(filename);
    if(!match||Number(match[1])<=previous||!Number.isSafeInteger(Number(match[1])))throw Error('Invalid schema order');

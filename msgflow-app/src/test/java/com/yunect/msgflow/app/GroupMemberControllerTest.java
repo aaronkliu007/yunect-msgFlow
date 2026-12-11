@@ -19,5 +19,7 @@ class GroupMemberControllerTest {
   var result=controller.members(auth,"room");assertEquals(HttpStatus.OK,result.getStatusCode());assertTrue(result.getHeaders().getCacheControl().contains("no-store"));assertEquals(HttpStatus.NOT_FOUND,controller.members(auth,"room").getStatusCode());
   when(service.addMember(actor,"room","bob")).thenReturn(true);assertEquals(HttpStatus.NO_CONTENT,controller.addMember(auth,"room",new GroupConversationController.MemberInput("bob")).getStatusCode());
   assertEquals(HttpStatus.NOT_FOUND,controller.removeMember(auth,"room",new GroupConversationController.MemberInput("bob")).getStatusCode());assertEquals(HttpStatus.FORBIDDEN,controller.members(null,"room").getStatusCode());
+  when(service.leave(actor,"room")).thenReturn(true,false);assertEquals(HttpStatus.NO_CONTENT,controller.leave(auth,"room").getStatusCode());assertEquals(HttpStatus.NOT_FOUND,controller.leave(auth,"room").getStatusCode());assertEquals(HttpStatus.FORBIDDEN,controller.leave(null,"room").getStatusCode());
+  when(service.transferOwner(actor,"room","bob")).thenReturn(true,false);assertEquals(HttpStatus.NO_CONTENT,controller.transferOwner(auth,"room",new GroupConversationController.MemberInput("bob")).getStatusCode());assertEquals(HttpStatus.NOT_FOUND,controller.transferOwner(auth,"room",new GroupConversationController.MemberInput("bob")).getStatusCode());assertEquals(HttpStatus.FORBIDDEN,controller.transferOwner(null,"room",new GroupConversationController.MemberInput("bob")).getStatusCode());
  }
 }

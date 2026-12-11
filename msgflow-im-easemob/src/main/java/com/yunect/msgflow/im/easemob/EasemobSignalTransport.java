@@ -20,7 +20,9 @@ public final class EasemobSignalTransport implements RefreshSignalTransport {
     @Override public void signal(ChatIdentity recipient){
         Objects.requireNonNull(recipient);String token=null;
         try {
-            var result=mapping.apply(recipient);var target=result==null?null:result.orElse(null);
+            var result=mapping.apply(recipient);if(result==null)throw new IllegalStateException();
+            if(result.isEmpty())return; // 没有已确认的供应商账号时，客户端仍可使用定时同步。
+            var target=result.orElseThrow();
             if(!EasemobEndpoint.user(target)||target.equals(systemUser))throw new IllegalStateException();
             token=tokens.get();var headers=new HttpHeaders();headers.setContentType(MediaType.APPLICATION_JSON);headers.setAccept(List.of(MediaType.APPLICATION_JSON));headers.setBearerAuth(token);
             var body=Map.of("from",systemUser,"to",List.of(target),"type","cmd","body",Map.of("action","msgflow.refresh.v1"),"ext",Map.of("em_ignore_notification",true));

@@ -1,7 +1,8 @@
-param([Parameter(Mandatory=$true)][string]$SchemaDirectory)
+param([Parameter(Mandatory=$true)][string]$SchemaDirectory,[switch]$Easemob)
 $ErrorActionPreference='Stop'
 $directory=(Resolve-Path -LiteralPath $SchemaDirectory).Path
 $modules=@('core','workflow','identity')
+if($Easemob){$modules+='easemob'}
 foreach($module in $modules){if(!(Test-Path -LiteralPath (Join-Path $directory "$module.sql") -PathType Leaf)){throw "Missing $module SQL."}}
 $container='msgflow-schema-test-'+[guid]::NewGuid().ToString('N').Substring(0,12)
 $previousRoot=$env:MYSQL_ROOT_PASSWORD;$previousPwd=$env:MYSQL_PWD
@@ -24,7 +25,7 @@ try{
   $actual=@(& docker exec -e MYSQL_PWD $container mysql -u root --batch --skip-column-names -e "SHOW TABLES FROM ``trial_$module``" | Sort-Object)
   if($LASTEXITCODE -ne 0 -or (Compare-Object $expected $actual)){throw "Generated $module SQL did not produce the expected tables."}
  }
- Write-Output 'PASS: generated module SQL applied to three isolated temporary MySQL databases.'
+ Write-Output "PASS: generated module SQL applied to $($modules.Count) isolated temporary MySQL databases."
 }finally{
  & docker stop $container *> $null
  $env:MYSQL_ROOT_PASSWORD=$previousRoot;$env:MYSQL_PWD=$previousPwd

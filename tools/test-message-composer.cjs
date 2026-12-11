@@ -39,3 +39,10 @@ test('reply target stays fixed across an uncertain send and retry',async()=>{
  const calls=[];let n=0;const composer=createMessageComposer({makeId:()=> 'id',send:async r=>{calls.push(r);if(!n++)throw Error('lost')}});
  assert.equal((await composer.send('room','answer','m1')).kind,'uncertain');assert.equal((await composer.send('room','answer','m2')).kind,'locked');assert.equal((await composer.send('room','answer','m1')).kind,'sent');assert.deepEqual(calls.map(x=>x.replyTo),['m1','m1']);
 });
+test('an uncertain mention send keeps the same selected recipients on retry',async()=>{
+ const calls=[];let n=0;const c=createMessageComposer({makeId:()=> 'id',send:async r=>{calls.push(r);if(!n++)throw Error('lost');}});
+ assert.equal((await c.send('room','hello',null,['bob','charlie'])).kind,'uncertain');
+ assert.equal((await c.send('room','hello',null,['bob'])).kind,'locked');
+ assert.equal((await c.send('room','hello',null,['bob','charlie'])).kind,'sent');
+ assert.deepEqual(calls.map(x=>x.recipients),[['bob','charlie'],['bob','charlie']]);
+});

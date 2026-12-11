@@ -2,8 +2,8 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{spawn}=require('node:child_process');
 const {setTimeout:sleep}=require('node:timers/promises');
 const root=path.resolve(__dirname,'../msgflow-app/src/main/resources/static');
-const fixture=`(()=>{let calls=0;if(${process.env.MSGFLOW_TEST_PICKER_RECOVERY==='true'})sessionStorage.setItem('msgflow:direct-create-recovery',JSON.stringify([{owner:'alice',ownerTenant:'chat-team',origin:'https://devflow.test',tenant:'dev-team',project:'项目',workItemId:'48ce90ea-6206-46a6-b00a-a2c7356a9046'}]));window.fetch=async(url,o={})=>{let u=String(url),data={},status=200;
-if(u==='/api/identity/me')data={subjectId:'alice',tenantId:'chat-team'};
+const fixture=`(()=>{let calls=0;if(${process.env.MSGFLOW_TEST_PICKER_RECOVERY==='true'}){const item={owner:'alice',ownerTenant:'chat-team',ownerIssuer:'https://msgflow.local',origin:'https://devflow.test',tenant:'dev-team',project:'项目',workItemId:'48ce90ea-6206-46a6-b00a-a2c7356a9046'},key='msgflow:direct-create:v2:'+encodeURIComponent(JSON.stringify([item.ownerIssuer,item.ownerTenant,item.owner,item.origin,item.tenant,item.project,item.workItemId]));localStorage.setItem(key,JSON.stringify(item));}window.fetch=async(url,o={})=>{let u=String(url),data={},status=200;
+if(u==='/api/identity/me')data={subjectId:'alice',tenantId:'chat-team',issuer:'https://msgflow.local'};
 else if(u==='/api/workflow/capability')data={available:${process.env.MSGFLOW_TEST_NO_WORKFLOW!=='true'}};
 else if(u==='/api/message-replies/capability'){window.__replyChecks=(window.__replyChecks||0)+1;if(${process.env.MSGFLOW_TEST_REPLY_RECOVERY==='true'}&&window.__replyChecks===1)status=503;else data={available:${process.env.MSGFLOW_TEST_REPLY_RECOVERY==='true'}};}
 else if(u==='/api/conversations/room/message-replies/references')data=[];

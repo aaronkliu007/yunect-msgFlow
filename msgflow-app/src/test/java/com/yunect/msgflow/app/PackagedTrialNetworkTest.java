@@ -41,7 +41,7 @@ class PackagedTrialNetworkTest {
     new String[]{System.getenv("MSGFLOW_TEST_WORKFLOW_MYSQL_USER"),System.getenv("MSGFLOW_TEST_WORKFLOW_MYSQL_PASSWORD"),System.getenv("MSGFLOW_LOCAL_TEST_ACCOUNT_URL")}))
    assertThrows(java.sql.SQLException.class,()->java.sql.DriverManager.getConnection(login[2],login[0],login[1]));
   migrate(accounts,"identity","V1__account.sql","V2__account_audit.sql","V3__account_administrator.sql","V4__bootstrap.sql");
-  migrate(core,"core","V1__message_read_model.sql","V2__direct_conversation.sql","V3__employee_directory.sql","V4__directory_roles.sql","V5__directory_audit.sql","V7__group_conversation.sql","V8__message_read_state.sql","V9__message_order.sql","V10__message_reply.sql");
+  migrate(core,"core","V1__message_read_model.sql","V2__direct_conversation.sql","V3__employee_directory.sql","V4__directory_roles.sql","V5__directory_audit.sql","V7__group_conversation.sql","V8__message_read_state.sql","V9__message_order.sql","V10__message_reply.sql","V11__message_mentions.sql");
   migrate(workflow,"workflow","V1__discussion_link.sql","V3__work_item_card.sql","V4__external_discussion_link.sql","V5__discussion_grant.sql");
   new JdbcIdentityBootstrap(accounts,new Pbkdf2PasswordHasher()).create(new AccountManagement.Actor("https://msgflow.local","tenant","alice"),"alice","temporary-password-123".toCharArray());
   int port;try(var socket=new ServerSocket(0,0,InetAddress.getByName("127.0.0.1"))){port=socket.getLocalPort();}
@@ -53,8 +53,28 @@ class PackagedTrialNetworkTest {
   e.put("MSGFLOW_ACCOUNTS_STORAGE_ENABLED","true");e.put("MSGFLOW_ACCOUNTS_STORAGE_URL",System.getenv("MSGFLOW_LOCAL_TEST_ACCOUNT_URL"));e.put("MSGFLOW_ACCOUNTS_STORAGE_USERNAME",System.getenv("MSGFLOW_LOCAL_TEST_ACCOUNT_USER"));e.put("MSGFLOW_ACCOUNTS_STORAGE_PASSWORD",System.getenv("MSGFLOW_LOCAL_TEST_ACCOUNT_PASSWORD"));
   e.put("MSGFLOW_WORKFLOW_STORAGE_ENABLED","true");e.put("MSGFLOW_WORKFLOW_STORAGE_URL",workflowUrl);e.put("MSGFLOW_WORKFLOW_STORAGE_USERNAME",System.getenv("MSGFLOW_TEST_WORKFLOW_MYSQL_USER"));e.put("MSGFLOW_WORKFLOW_STORAGE_PASSWORD",System.getenv("MSGFLOW_TEST_WORKFLOW_MYSQL_PASSWORD"));
   e.put("MSGFLOW_ACCOUNTS_ENABLED","true");e.put("MSGFLOW_ACCOUNTS_TENANT_ID","tenant");e.put("MSGFLOW_CORE_STORAGE_ENABLED","true");e.put("MSGFLOW_CORE_DIRECTORY_ENABLED","true");e.put("MSGFLOW_CORE_DIRECT_ENABLED","true");e.put("MSGFLOW_CORE_GROUP_ENABLED","true");e.put("MSGFLOW_DIRECTORY_ADMINISTRATORS","tenant:alice");
-  e.put("MSGFLOW_CORE_READ_STATE_ENABLED","true");e.put("MSGFLOW_CORE_REPLIES_ENABLED","true");e.put("MSGFLOW_MODULES_WORKFLOW_ENABLED","true");e.put("MSGFLOW_MODULES_WORKFLOW_OPEN_GRANTS_ENABLED","true");e.put("MSGFLOW_OPENAPI_ENABLED","true");e.put("MSGFLOW_OPENAPI_CLIENT_ID","devflow");e.put("MSGFLOW_OPENAPI_CLIENT_ORIGIN","https://devflow.test");e.put("MSGFLOW_OPENAPI_TENANT_ID","tenant");
+  e.put("MSGFLOW_CORE_READ_STATE_ENABLED","true");e.put("MSGFLOW_CORE_REPLIES_ENABLED","true");e.put("MSGFLOW_CORE_MENTIONS_ENABLED","true");e.put("MSGFLOW_MODULES_WORKFLOW_ENABLED","true");e.put("MSGFLOW_MODULES_WORKFLOW_OPEN_GRANTS_ENABLED","true");e.put("MSGFLOW_OPENAPI_ENABLED","true");e.put("MSGFLOW_OPENAPI_CLIENT_ID","devflow");e.put("MSGFLOW_OPENAPI_CLIENT_ORIGIN","https://devflow.test");e.put("MSGFLOW_OPENAPI_TENANT_ID","tenant");
   String key="temporary-api-key-123456";e.put("MSGFLOW_OPENAPI_KEY_HASH",new Pbkdf2PasswordHasher().hash(key.toCharArray()));
+  String containerImage=System.getenv("MSGFLOW_TEST_CONTAINER_IMAGE"),containerName=null;
+  if(containerImage!=null && !containerImage.isBlank()){
+   String network=System.getenv("MSGFLOW_TEST_CONTAINER_NETWORK");assertNotNull(network,"Missing isolated container network");
+   containerName="msgflow-business-"+UUID.randomUUID().toString().replace("-","");
+   var names=List.of("SERVER_PORT","SERVER_ADDRESS","SERVER_FORWARD_HEADERS_STRATEGY","MSGFLOW_SESSION_COOKIE_SECURE",
+    "SPRING_DATASOURCE_URL","SPRING_DATASOURCE_USERNAME","SPRING_DATASOURCE_PASSWORD",
+    "MSGFLOW_ACCOUNTS_STORAGE_ENABLED","MSGFLOW_ACCOUNTS_STORAGE_URL","MSGFLOW_ACCOUNTS_STORAGE_USERNAME","MSGFLOW_ACCOUNTS_STORAGE_PASSWORD",
+    "MSGFLOW_WORKFLOW_STORAGE_ENABLED","MSGFLOW_WORKFLOW_STORAGE_URL","MSGFLOW_WORKFLOW_STORAGE_USERNAME","MSGFLOW_WORKFLOW_STORAGE_PASSWORD",
+    "MSGFLOW_ACCOUNTS_ENABLED","MSGFLOW_ACCOUNTS_TENANT_ID","MSGFLOW_CORE_STORAGE_ENABLED","MSGFLOW_CORE_DIRECTORY_ENABLED",
+    "MSGFLOW_CORE_DIRECT_ENABLED","MSGFLOW_CORE_GROUP_ENABLED","MSGFLOW_DIRECTORY_ADMINISTRATORS","MSGFLOW_CORE_READ_STATE_ENABLED",
+    "MSGFLOW_CORE_REPLIES_ENABLED","MSGFLOW_CORE_MENTIONS_ENABLED","MSGFLOW_MODULES_WORKFLOW_ENABLED","MSGFLOW_MODULES_WORKFLOW_OPEN_GRANTS_ENABLED",
+    "MSGFLOW_OPENAPI_ENABLED","MSGFLOW_OPENAPI_CLIENT_ID","MSGFLOW_OPENAPI_CLIENT_ORIGIN","MSGFLOW_OPENAPI_TENANT_ID","MSGFLOW_OPENAPI_KEY_HASH");
+   e.put("SERVER_PORT","8080");e.put("SERVER_ADDRESS","0.0.0.0");
+   for(String url:List.of("SPRING_DATASOURCE_URL","MSGFLOW_ACCOUNTS_STORAGE_URL","MSGFLOW_WORKFLOW_STORAGE_URL"))
+    e.put(url,e.get(url).replaceFirst("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/","jdbc:mysql://mysql:3306/"));
+   var args=new ArrayList<String>(List.of("docker","run","--rm","--name",containerName,"--network",network,"--read-only","--tmpfs","/tmp:rw,noexec,nosuid,size=64m","-p","127.0.0.1:"+port+":8080"));
+   for(String name:names){args.add("-e");args.add(name);}
+   args.add(containerImage);
+   var containerBuilder=new ProcessBuilder(args);containerBuilder.environment().putAll(e);containerBuilder.redirectErrorStream(true);containerBuilder.redirectOutput(Path.of("target","packaged-trial-test.log").toFile());builder=containerBuilder;
+  }
   Process process=builder.start();
   try{
    var alice=new Browser(port);var bob=new Browser(port);long deadline=System.nanoTime()+Duration.ofSeconds(45).toNanos();boolean ready=false;
@@ -75,13 +95,27 @@ class PackagedTrialNetworkTest {
 
 
    String counts="{\"conversationIds\":[\""+room+"\"]}";var unread=bob.post("/api/conversations/read-state/counts",counts);assertEquals(200,unread.statusCode());assertEquals(1,tools.jackson.databind.json.JsonMapper.shared().readTree(unread.body()).get(room).asInt());
+   var inbox=bob.get("/api/conversations/read-state/unread?limit=20");assertEquals(200,inbox.statusCode());assertEquals(room,tools.jackson.databind.json.JsonMapper.shared().readTree(inbox.body()).get(0).get("conversationId").asString());assertEquals(1,tools.jackson.databind.json.JsonMapper.shared().readTree(inbox.body()).get(0).get("count").asInt());
+   var last=tools.jackson.databind.json.JsonMapper.shared().readTree(inbox.body()).get(0);var next=bob.get("/api/conversations/read-state/unread?limit=1&before="+java.net.URLEncoder.encode(last.get("latestAt").asString(),StandardCharsets.UTF_8)+"&afterConversation="+java.net.URLEncoder.encode(room,StandardCharsets.UTF_8));assertEquals(200,next.statusCode());assertEquals(0,tools.jackson.databind.json.JsonMapper.shared().readTree(next.body()).size());assertEquals(400,bob.get("/api/conversations/read-state/unread?afterConversation="+room).statusCode());
    assertEquals(204,bob.post("/api/conversations/read-state/"+room+"/read","{\"messageId\":\""+message+"\"}").statusCode());
+   assertEquals(0,tools.jackson.databind.json.JsonMapper.shared().readTree(bob.get("/api/conversations/read-state/unread?limit=20").body()).size());
+   try(var c=core.getConnection();var st=c.createStatement()){st.execute("INSERT INTO msgflow_core_membership VALUES ('https://msgflow.local','tenant','revoked-test','bob',TIMESTAMP '2026-01-01 00:00:00',FALSE,TRUE)");st.execute("INSERT INTO msgflow_core_message VALUES ('https://msgflow.local','tenant','revoked-test','revoked-message',TIMESTAMP '2026-01-02 00:00:00','private','alice')");}
+   assertTrue(bob.get("/api/conversations/read-state/unread?limit=20").body().contains("revoked-test"));
+   try(var c=core.getConnection();var st=c.createStatement()){st.execute("UPDATE msgflow_core_membership SET active=FALSE WHERE conversation_id='revoked-test' AND subject_id='bob'");}
+   assertFalse(bob.get("/api/conversations/read-state/unread?limit=20").body().contains("revoked-test"));
    String quoted=UUID.randomUUID().toString();assertEquals(200,bob.post("/api/conversations/"+room+"/message-replies","{\"messageId\":\""+quoted+"\",\"content\":\"引用回复\",\"replyTo\":\""+message+"\"}").statusCode());
    String grant=UUID.randomUUID().toString(),secret="grant1-"+UUID.randomUUID();String body="{\"id\":\""+grant+"\",\"secret\":\""+secret+"\",\"messageIds\":[\""+message+"\"],\"text\":\"整理内容\"}";
    assertEquals(204,alice.post("/api/conversations/"+room+"/discussion-grants",body).statusCode());
    var read=alice.productPost("/open-api/v1/discussion-grants/read","{\"id\":\""+grant+"\",\"secret\":\""+secret+"\"}",key);assertEquals(200,read.statusCode());assertTrue(read.body().contains("整理内容"));
+   String grantInput="{\"id\":\""+grant+"\",\"secret\":\""+secret+"\"}";
+   assertEquals(401,alice.productPost("/open-api/v1/discussion-grants/read",grantInput,"wrong-product-key").statusCode());
+   assertEquals(404,alice.productPost("/open-api/v1/discussion-grants/read",grantInput.replace(secret,"grant1-"+UUID.randomUUID()),key).statusCode());
+   try(var c=core.getConnection();var s=c.prepareStatement("UPDATE msgflow_core_membership SET active=FALSE WHERE issuer=? AND tenant_id=? AND conversation_id=? AND subject_id=?")){s.setString(1,"https://msgflow.local");s.setString(2,"tenant");s.setString(3,room);s.setString(4,"alice");assertEquals(1,s.executeUpdate());}
+   var revokedGrant=alice.productPost("/open-api/v1/discussion-grants/read",grantInput,key);assertEquals(404,revokedGrant.statusCode());assertFalse(revokedGrant.body().contains("整理内容"));assertFalse(revokedGrant.body().contains("真实工作讨论"));
+   try(var c=core.getConnection();var s=c.prepareStatement("UPDATE msgflow_core_membership SET active=TRUE WHERE issuer=? AND tenant_id=? AND conversation_id=? AND subject_id=?")){s.setString(1,"https://msgflow.local");s.setString(2,"tenant");s.setString(3,room);s.setString(4,"alice");assertEquals(1,s.executeUpdate());}
+   assertEquals(200,alice.productPost("/open-api/v1/discussion-grants/read",grantInput,key).statusCode());
    String reply=UUID.randomUUID().toString();assertEquals(200,bob.post("/api/conversations/"+room+"/messages","{\"messageId\":\""+reply+"\",\"content\":\"收到，继续处理\"}").statusCode());
-   process.destroy();assertTrue(process.waitFor(10,java.util.concurrent.TimeUnit.SECONDS),"Packaged server did not stop");process=builder.start();
+   stopServer(process,containerName);process=builder.start();
    alice=new Browser(port);bob=new Browser(port);deadline=System.nanoTime()+Duration.ofSeconds(45).toNanos();ready=false;
    while(System.nanoTime()<deadline&&process.isAlive()){try{if(alice.get("/api/csrf").statusCode()==204){ready=true;break;}}catch(Exception ignored){}Thread.sleep(200);}
    assertTrue(ready,"Packaged server did not restart; see target/packaged-trial-test.log");assertEquals(204,alice.login("alice").statusCode());assertEquals(204,bob.get("/api/csrf").statusCode());assertEquals(204,bob.login("bob").statusCode());
@@ -101,7 +135,14 @@ class PackagedTrialNetworkTest {
    try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)){var left=pool.submit(()->{start.await();return ordered.send(aliceIdentity,"order-race","left","left").orElseThrow();});var right=pool.submit(()->{start.await();return ordered.send(bobIdentity,"order-race","right","right").orElseThrow();});start.countDown();var a=left.get(15,java.util.concurrent.TimeUnit.SECONDS);var b=right.get(15,java.util.concurrent.TimeUnit.SECONDS);assertNotEquals(a.createdAt(),b.createdAt());}
 
 
-  }finally{process.destroy();if(!process.waitFor(10,java.util.concurrent.TimeUnit.SECONDS)){process.destroyForcibly();process.waitFor();}}
+  }finally{stopServer(process,containerName);}
+ }
+ private static void stopServer(Process process,String containerName)throws Exception{
+  if(containerName!=null){
+   var stop=new ProcessBuilder("docker","stop","--time","10",containerName).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+   assertTrue(stop.waitFor(20,java.util.concurrent.TimeUnit.SECONDS),"Container stop timed out");
+  }else process.destroy();
+  if(!process.waitFor(20,java.util.concurrent.TimeUnit.SECONDS)){process.destroyForcibly();process.waitFor();}
  }
  static final class Browser {
   final CookieManager cookies=new CookieManager(null,CookiePolicy.ACCEPT_ALL);final HttpClient client=HttpClient.newBuilder().cookieHandler(cookies).connectTimeout(Duration.ofSeconds(2)).build();final String base;

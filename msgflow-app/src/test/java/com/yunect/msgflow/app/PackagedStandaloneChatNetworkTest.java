@@ -33,7 +33,7 @@ class PackagedStandaloneChatNetworkTest {
  @Test void localAccountsAndMessagesSurviveRestartWithoutOptionalServices() throws Exception {
   var core=source("CORE","msgflow_test");var accounts=source("ACCOUNT","msgflow_account_test");
   migrate(accounts,"identity","V1__account.sql","V2__account_audit.sql","V3__account_administrator.sql","V4__bootstrap.sql");
-  migrate(core,"core","V1__message_read_model.sql","V2__direct_conversation.sql","V3__employee_directory.sql","V4__directory_roles.sql","V5__directory_audit.sql","V7__group_conversation.sql","V8__message_read_state.sql","V9__message_order.sql","V10__message_reply.sql");
+  migrate(core,"core","V1__message_read_model.sql","V2__direct_conversation.sql","V3__employee_directory.sql","V4__directory_roles.sql","V5__directory_audit.sql","V7__group_conversation.sql","V8__message_read_state.sql","V9__message_order.sql","V10__message_reply.sql","V11__message_mentions.sql");
   new JdbcIdentityBootstrap(accounts,new Pbkdf2PasswordHasher()).create(new AccountManagement.Actor("https://msgflow.local","tenant","alice"),"alice","temporary-password-123".toCharArray());
   int port;try(var socket=new ServerSocket(0,0,InetAddress.getByName("127.0.0.1"))){port=socket.getLocalPort();}
   var jar=Path.of("target","msgflow-app-0.1.0-SNAPSHOT.jar").toAbsolutePath();assertTrue(Files.isRegularFile(jar));
@@ -47,7 +47,7 @@ class PackagedStandaloneChatNetworkTest {
   }
   env.put("MSGFLOW_ACCOUNTS_STORAGE_ENABLED","true");env.put("MSGFLOW_ACCOUNTS_ENABLED","true");env.put("MSGFLOW_ACCOUNTS_TENANT_ID","tenant");
   env.put("MSGFLOW_CORE_STORAGE_ENABLED","true");env.put("MSGFLOW_CORE_DIRECTORY_ENABLED","true");env.put("MSGFLOW_CORE_DIRECT_ENABLED","true");env.put("MSGFLOW_CORE_GROUP_ENABLED","true");
-  env.put("MSGFLOW_CORE_READ_STATE_ENABLED","true");env.put("MSGFLOW_CORE_REPLIES_ENABLED","true");env.put("MSGFLOW_DIRECTORY_ADMINISTRATORS","tenant:alice");
+  env.put("MSGFLOW_CORE_READ_STATE_ENABLED","true");env.put("MSGFLOW_CORE_REPLIES_ENABLED","true");env.put("MSGFLOW_CORE_MENTIONS_ENABLED","true");env.put("MSGFLOW_DIRECTORY_ADMINISTRATORS","tenant:alice");
   Process process=builder.start();
   try{
    var alice=new PackagedTrialNetworkTest.Browser(port);var bob=new PackagedTrialNetworkTest.Browser(port);awaitReady(process,alice);
@@ -57,16 +57,20 @@ class PackagedStandaloneChatNetworkTest {
    assertEquals(404,alice.get("/api/devflow/open/capability").statusCode());assertEquals(404,alice.get("/api/discussion-grants/capability").statusCode());
    var im=alice.get("/api/im/capability");assertEquals(200,im.statusCode());assertFalse(tools.jackson.databind.json.JsonMapper.shared().readTree(im.body()).get("available").asBoolean());
    assertEquals(204,alice.securePost("/api/accounts","{\"loginName\":\"bob\",\"subjectId\":\"bob\",\"password\":\"temporary-password-123\"}").statusCode());
-   for(String name:List.of("alice","bob"))assertEquals(200,alice.put("/api/directory/employees","{\"subjectId\":\""+name+"\",\"displayName\":\""+name+"\",\"organization\":\"Team\",\"enabled\":true,\"version\":0}").statusCode());
+   for(String name:List.of("alice","bob","charlie"))assertEquals(200,alice.put("/api/directory/employees","{\"subjectId\":\""+name+"\",\"displayName\":\""+name+"\",\"organization\":\"Team\",\"enabled\":true,\"version\":0}").statusCode());
    assertEquals(204,bob.get("/api/csrf").statusCode());assertEquals(204,bob.login("bob").statusCode());
    var opened=alice.post("/api/direct-conversations","{\"targetSubjectId\":\"bob\"}");assertEquals(200,opened.statusCode());
    String room=tools.jackson.databind.json.JsonMapper.shared().readTree(opened.body()).get("conversationId").asString(),id=UUID.randomUUID().toString();
    assertEquals(200,alice.post("/api/conversations/"+room+"/messages","{\"messageId\":\""+id+"\",\"content\":\"独立聊天\"}").statusCode());
    assertTrue(bob.get("/api/conversations/"+room+"/messages/"+id).body().contains("独立聊天"));
+   var groupResult=alice.post("/api/group-conversations","{\"operationId\":\""+UUID.randomUUID()+"\",\"name\":\"试用群\",\"memberIds\":[\"bob\",\"charlie\"]}");assertEquals(200,groupResult.statusCode());
+   String group=tools.jackson.databind.json.JsonMapper.shared().readTree(groupResult.body()).get("conversationId").asString(),mention=UUID.randomUUID().toString();String input="{\"messageId\":\""+mention+"\",\"content\":\"@bob 请核对\",\"recipients\":[\"bob\"]}";
+   assertEquals(200,alice.post("/api/conversations/"+group+"/mentioned-messages",input).statusCode());assertEquals(200,alice.post("/api/conversations/"+group+"/mentioned-messages",input).statusCode());assertTrue(bob.get("/api/mentions?limit=20").body().contains(mention));assertEquals(1,tools.jackson.databind.json.JsonMapper.shared().readTree(bob.get("/api/mentions/unread-count").body()).get("count").asInt());
    process.destroy();assertTrue(process.waitFor(10,java.util.concurrent.TimeUnit.SECONDS));process=builder.start();
    alice=new PackagedTrialNetworkTest.Browser(port);bob=new PackagedTrialNetworkTest.Browser(port);awaitReady(process,alice);
    assertEquals(204,alice.login("alice").statusCode());assertEquals(204,bob.get("/api/csrf").statusCode());assertEquals(204,bob.login("bob").statusCode());
    assertTrue(bob.get("/api/conversations/"+room+"/messages/"+id).body().contains("独立聊天"));
+   assertTrue(bob.get("/api/mentions?limit=20").body().contains(mention));assertEquals(204,alice.post("/api/group-conversations/"+group+"/members/remove","{\"subjectId\":\"bob\"}").statusCode());assertFalse(bob.get("/api/mentions?limit=20").body().contains(mention));assertEquals(0,tools.jackson.databind.json.JsonMapper.shared().readTree(bob.get("/api/mentions/unread-count").body()).get("count").asInt());
    assertEquals(204,bob.post("/logout","{}").statusCode());assertEquals(401,bob.get("/api/identity/me").statusCode());
   }finally{process.destroy();if(!process.waitFor(10,java.util.concurrent.TimeUnit.SECONDS)){process.destroyForcibly();process.waitFor();}}
  }

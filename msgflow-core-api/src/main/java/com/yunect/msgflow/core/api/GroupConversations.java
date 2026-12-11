@@ -10,6 +10,8 @@ public interface GroupConversations {
     Optional<List<Member>> members(ChatIdentity actor,String conversationId);
     boolean addMember(ChatIdentity actor,String conversationId,String subjectId);
     boolean removeMember(ChatIdentity actor,String conversationId,String subjectId);
+    boolean leave(ChatIdentity actor,String conversationId);
+    boolean transferOwner(ChatIdentity actor,String conversationId,String subjectId);
     record Group(String conversationId,String name) { }
     record Member(String subjectId,String displayName,boolean owner) { }
     final class Conflict extends RuntimeException { public Conflict(){super("Group creation conflicts with an existing operation");} }

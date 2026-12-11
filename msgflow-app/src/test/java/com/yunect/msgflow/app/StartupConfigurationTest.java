@@ -45,6 +45,28 @@ class StartupConfigurationTest {
     @Test void handoffCannotStartWithoutWorkflowAndDevFlowAuthorization() {
         runner.withPropertyValues("msgflow.modules.workflow.handoff.enabled=true").run(context -> assertThat(context).hasFailed());
     }
+    @Test void groupRefreshIsEnabledThroughApplicationConfiguration() throws Exception {
+        var source=new org.h2.jdbcx.JdbcDataSource();source.setURL("jdbc:h2:mem:"+java.util.UUID.randomUUID()+";DB_CLOSE_DELAY=-1");
+        try(var connection=source.getConnection()) {
+            for(var path:java.util.List.of("/db/core/V1__message_read_model.sql","/db/core/V2__direct_conversation.sql","/db/core/V6__message_refresh_outbox.sql","/db/core/V7__group_conversation.sql"))
+                try(var input=getClass().getResourceAsStream(path)){org.h2.tools.RunScript.execute(connection,new java.io.InputStreamReader(input,java.nio.charset.StandardCharsets.UTF_8));}
+            try(var statement=connection.createStatement()){
+                statement.execute("INSERT INTO msgflow_core_group VALUES ('https://msgflow.local','tenant','room','Team','alice')");
+                statement.execute("INSERT INTO msgflow_core_membership VALUES ('https://msgflow.local','tenant','room','alice',TIMESTAMP '2020-01-01 00:00:00',TRUE,TRUE),('https://msgflow.local','tenant','room','bob',TIMESTAMP '2020-01-01 00:00:00',TRUE,TRUE),('https://msgflow.local','tenant','room','charlie',TIMESTAMP '2020-01-01 00:00:00',TRUE,TRUE)");
+            }
+        }
+        new ApplicationContextRunner().withUserConfiguration(CoreStorageConfiguration.class)
+            .withPropertyValues("msgflow.core.storage.enabled=true","msgflow.core.group.enabled=true","msgflow.core.refresh-events.enabled=true")
+            .withBean("dataSource",javax.sql.DataSource.class,()->source)
+            .withBean(com.yunect.msgflow.core.api.ContactEligibility.class,()->(actor,target)->true)
+            .run(context->{
+                assertThat(context).hasNotFailed();
+                var alice=new com.yunect.msgflow.core.api.ChatIdentity("https://msgflow.local","tenant","alice");
+                assertThat(context.getBean(com.yunect.msgflow.core.JdbcMessageWriter.class).send(alice,"room","message","discussion")).isPresent();
+                var queue=context.getBean(com.yunect.msgflow.core.api.MessageRefreshQueue.class);var claim=queue.claim().orElseThrow();
+                assertThat(queue.recipients(claim).orElseThrow()).hasSize(3);assertThat(queue.complete(claim)).isTrue();
+            });
+    }
     @Test void coreStorageDoesNotFollowAnotherModulesPrimaryDataSource() {
         var core=new org.h2.jdbcx.JdbcDataSource();core.setURL("jdbc:h2:mem:"+java.util.UUID.randomUUID()+";DB_CLOSE_DELAY=-1");
         try(var connection=core.getConnection();var input=getClass().getResourceAsStream("/db/core/V1__message_read_model.sql")) {

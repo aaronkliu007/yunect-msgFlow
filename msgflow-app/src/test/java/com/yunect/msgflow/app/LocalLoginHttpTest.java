@@ -39,7 +39,7 @@ class LocalLoginHttpTest {
         var login=mvc.perform(post("/api/local-login").with(csrf()).contentType("application/json").content("{\"username\":\"alice\",\"password\":\"test-password\"}"))
                 .andExpect(status().isNoContent()).andReturn();
         var session=(MockHttpSession)login.getRequest().getSession(false);
-        mvc.perform(get("/api/identity/me").session(session)).andExpect(status().isOk()).andExpect(jsonPath("$.subjectId").value("employee"));
+        mvc.perform(get("/api/identity/me").session(session)).andExpect(status().isOk()).andExpect(jsonPath("$.subjectId").value("employee")).andExpect(jsonPath("$.issuer").value("https://msgflow.local"));
         when(states.find("tenant","employee")).thenReturn(Optional.of(new AccountSessionState.State(false,4)));
         mvc.perform(get("/api/identity/me").session(session)).andExpect(status().isUnauthorized());
     }

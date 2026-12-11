@@ -68,6 +68,42 @@ public final class JdbcGroupConversations implements GroupConversations {
     }
     @Override public boolean addMember(ChatIdentity actor,String id,String subject){return changeMember(actor,id,subject,true);}
     @Override public boolean removeMember(ChatIdentity actor,String id,String subject){return changeMember(actor,id,subject,false);}
+    @Override public boolean transferOwner(ChatIdentity actor,String id,String subject){
+        Objects.requireNonNull(actor);validate(id,128);validate(subject,255);if(subject.equals(actor.subjectId()))return false;
+        try(var c=source.getConnection()){
+            c.setAutoCommit(false);
+            try{
+                if(directoryRequired){var locks=new ArrayList<>(List.of(actor.subjectId(),subject));locks.sort(String::compareTo);for(String member:locks)if(!EmployeeDirectoryLock.active(c,actor,member)){c.rollback();return false;}}
+                try(var s=c.prepareStatement("SELECT g.owner_subject FROM msgflow_core_group g JOIN msgflow_core_membership v ON v.issuer=g.issuer AND v.tenant_id=g.tenant_id AND v.conversation_id=g.conversation_id WHERE g.issuer=? AND g.tenant_id=? AND g.conversation_id=? AND v.subject_id=? AND v.active=TRUE FOR UPDATE")){
+                    s.setString(1,actor.issuer());s.setString(2,actor.tenantId());s.setString(3,id);s.setString(4,actor.subjectId());try(var r=s.executeQuery()){if(!r.next()||!actor.subjectId().equals(r.getString(1))){c.rollback();return false;}}
+                }
+                try(var s=c.prepareStatement("SELECT active FROM msgflow_core_membership WHERE issuer=? AND tenant_id=? AND conversation_id=? AND subject_id=? FOR UPDATE")){
+                    s.setString(1,actor.issuer());s.setString(2,actor.tenantId());s.setString(3,id);s.setString(4,subject);try(var r=s.executeQuery()){if(!r.next()||!r.getBoolean(1)){c.rollback();return false;}}
+                }
+                try(var s=c.prepareStatement("UPDATE msgflow_core_group SET owner_subject=? WHERE issuer=? AND tenant_id=? AND conversation_id=? AND owner_subject=?")){
+                    s.setString(1,subject);s.setString(2,actor.issuer());s.setString(3,actor.tenantId());s.setString(4,id);s.setString(5,actor.subjectId());if(s.executeUpdate()!=1){c.rollback();return false;}
+                }
+                c.commit();return true;
+            }catch(SQLException|RuntimeException failure){c.rollback();throw failure;}
+        }catch(SQLException failure){throw new IllegalStateException("Group unavailable",failure);}
+    }
+    @Override public boolean leave(ChatIdentity actor,String id){
+        Objects.requireNonNull(actor);validate(id,128);
+        try(var c=source.getConnection()){
+            c.setAutoCommit(false);
+            try{
+                if(directoryRequired&&!EmployeeDirectoryLock.active(c,actor,actor.subjectId())){c.rollback();return false;}
+                try(var s=c.prepareStatement("SELECT g.owner_subject FROM msgflow_core_group g JOIN msgflow_core_membership v ON v.issuer=g.issuer AND v.tenant_id=g.tenant_id AND v.conversation_id=g.conversation_id WHERE g.issuer=? AND g.tenant_id=? AND g.conversation_id=? AND v.subject_id=? AND v.active=TRUE FOR UPDATE")){
+                    s.setString(1,actor.issuer());s.setString(2,actor.tenantId());s.setString(3,id);s.setString(4,actor.subjectId());
+                    try(var r=s.executeQuery()){if(!r.next()||actor.subjectId().equals(r.getString(1))){c.rollback();return false;}}
+                }
+                try(var s=c.prepareStatement("UPDATE msgflow_core_membership SET active=FALSE WHERE issuer=? AND tenant_id=? AND conversation_id=? AND subject_id=? AND active=TRUE")){
+                    s.setString(1,actor.issuer());s.setString(2,actor.tenantId());s.setString(3,id);s.setString(4,actor.subjectId());if(s.executeUpdate()!=1){c.rollback();return false;}
+                }
+                c.commit();return true;
+            }catch(SQLException|RuntimeException failure){c.rollback();throw failure;}
+        }catch(SQLException failure){throw new IllegalStateException("Group unavailable",failure);}
+    }
     private boolean changeMember(ChatIdentity actor,String id,String subject,boolean adding){
         Objects.requireNonNull(actor);validate(id,128);validate(subject,255);if(subject.equals(actor.subjectId()))return false;
         if(adding&&!contacts.canContact(actor,subject))return false;

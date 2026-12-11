@@ -121,7 +121,7 @@ class LocalChatNetworkTest {
     @TestConfiguration(proxyBeanMethods=false)
     @org.springframework.context.annotation.Profile("local-chat-test")
     static class Storage {
-        @Bean(name="dataSource") DataSource core() throws Exception {return source("CORE", "core", "V1__message_read_model.sql","V2__direct_conversation.sql","V3__employee_directory.sql","V4__directory_roles.sql","V5__directory_audit.sql","V7__group_conversation.sql","V8__message_read_state.sql","V9__message_order.sql","V10__message_reply.sql");}
+        @Bean(name="dataSource") DataSource core() throws Exception {return source("CORE", "core", "V1__message_read_model.sql","V2__direct_conversation.sql","V3__employee_directory.sql","V4__directory_roles.sql","V5__directory_audit.sql","V7__group_conversation.sql","V8__message_read_state.sql","V9__message_order.sql","V10__message_reply.sql","V11__message_mentions.sql");}
         @Bean(name="accountDataSource") DataSource accounts() throws Exception {return source("ACCOUNT", "identity", "V1__account.sql","V2__account_audit.sql","V3__account_administrator.sql","V4__bootstrap.sql");}
         private DataSource source(String kind,String module,String... migrations) throws Exception {
             String coreUrl=System.getenv("MSGFLOW_LOCAL_TEST_CORE_URL"), accountUrl=System.getenv("MSGFLOW_LOCAL_TEST_ACCOUNT_URL");

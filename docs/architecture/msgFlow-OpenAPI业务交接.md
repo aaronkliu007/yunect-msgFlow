@@ -29,6 +29,18 @@ msgFlow 与 DevFlow 是独立产品。msgFlow 提供 Open API，DevFlow 以产�
 2026-12-03：补充跨产品分库接口实验。msgFlow 使用 HTTPS 和 H2 测试存储，DevFlow 使用临时 MySQL，项目库与工作项库采用独立账号，并验证两账号不能互读对方表。测试通过 MockMvc 驱动 DevFlow 的本地登录及实际控制器，完成讨论读取、创建工作项、关联失败后补关联、重复请求、来源回查、撤权拒绝和退出。DevFlow 账号与租户仍共用基础测试库，测试专用配置临时移除分库启动闸门；该实验不是实际部署或浏览器验收。可用 `tools/test-isolated-open-api-cross-product.ps1 -DevFlowRepository <DevFlow源码目录> -BindAddress <本机非环回IPv4>` 重跑。
 
 分库浏览器实验：msgFlow 使用打包应用、三个临时 MySQL 模块库和测试 HTTPS；DevFlow 在测试进程内启动真实 HTTP 服务，项目和工作项使用独立测试库与专用账号，验证账号互相不能读对方表。浏览器完成直接创建、响应丢失重试、会话入口、返回原讨论、项目权限及密钥撤销检查。从工作项返回时若 msgFlow 尚未登录，登录后恢复原讨论；另以无该会话权限的账号登录，确认原讨论不可见。DevFlow 的账号与租户仍共用基础测试库，隔离启动保护只在测试上下文中移除；这不是 DevFlow 产品包的分库启动或实际部署验收。可运行 `pwsh -NoProfile -File tools/test-packaged-cross-product.ps1 -DevFlowRepository <DevFlow源码目录> -BindAddress <本机非环回IPv4> -PackagedMsgFlow -BuiltDevFlowWeb -DirectApiKey -TestIsolatedDevFlow` 重跑，依赖后文列出的浏览器测试环境。
+
+2026-12-10 补充分库制品验证：msgFlow 在容器中运行，DevFlow 作为独立 JAR 以 `isolation-dev` 启动，使用临时 MySQL 控制库、项目库和工作项库及独立运行账号。浏览器覆盖消息交接、工作项创建与重试、会话入口、回链，以及双方无权限访问拒绝；测试还核对数据库账号跨库访问被拒且工作项仅创建一次。可运行 `pwsh -NoProfile -File tools/test-container-cross-product.ps1 -DevFlowRepository <包含测试夹具的DevFlow源码快照> -DevFlowJar <DevFlow-JAR> -DevFlowWeb <已构建的DevFlow页面> -BindAddress <本机非环回IPv4> -TestIsolatedPackagedDevFlow` 重跑。该场景使用测试账号、临时证书和数据库；`isolation-dev` 仅用于本地集成，`pilot`/`prod` 保护仍在，真实环信、正式隔离组合和实际部署未验收。
+
+同日扩展为两个 DevFlow 租户：每个租户使用独立 MySQL 库，同一租户的项目与工作项表位于该租户库中，各模块使用不同的受限账号。使用同一组固定 JAR 的浏览器回归通过创建、重试和返回原讨论；测试核对模块账号不能读取其他模块或租户的表，另一租户不能通过接口读取该工作项，其库中也没有产生该工作项。重跑命令同上；页面仍来自独立源码快照，其与 JAR 的源码一致性未完整证明，结果不代表正式部署验收。
+
+同日进一步使用同一份隔离源码快照干净构建 DevFlow 服务和页面并重跑上述双租户场景：服务使用 `mvn -B -ntp -q -pl devflow-app -am -DskipTests clean package`，页面使用 `VITE_LOCAL_AUTH=true` 执行 `pnpm run build`。该组页面与服务来自同一测试快照，快照中 1399 个记录文件在构建与测试前后哈希一致；DevFlow JAR SHA-256 为 `064816bf68b61d82c9cf85929cd209d8e1c1b9189c649c8827d5d5f3da3184b9`，页面文件清单 SHA-256 为 `cfac0477f4d677b94b27dc80612793daf0783cfb84002ff529fda41214572b77`。与 msgFlow JAR `d8028875a3ba6ad32ae898821cf386eb1e54ee27ea98b8f7c8af8b66e87a00e6` 的浏览器回归通过，报告位于 `build/reports/link-recovery-7e26027824c4435eb3772edb4d395c10`。快照不是 DevFlow 当前开发工作区的发布版本，仍不代表正式部署验收。
+
+同日补充退群后的跨产品权限验证：使用 msgFlow JAR `271f0514720c66c6083b1f85b109438729935e9fd9023cf3aedf2b7aab9a72b7` 与上述同源 DevFlow 测试快照，员工先查看关联讨论，再主动退出该群；其仍可凭 DevFlow 自身权限查看工作项，但回到 msgFlow 的原讨论及直接读取群消息均被拒绝。测试报告位于 `build/reports/link-recovery-931f69e538d749289bf288f1f9da1a86`。重跑时在独立 PowerShell 进程中先设置 `$env:MSGFLOW_TEST_GROUP_LEAVE='true'`，再执行上面的 `test-container-cross-product.ps1` 命令；该场景使用临时账号和数据库，不代表实际部署验收。
+
+同日晚间从 DevFlow 开发工作区再次复制并冻结源码，在独立目录干净构建服务和启用本地登录的页面：记录的 1559 个源码及配置文件在复制前后及构建测试后哈希一致，清单 SHA-256 为 `fc12d2b608d6cf623f2c52d3113588248ab785ebf9dc068a7902b57e56d2b2e4`。DevFlow JAR SHA-256 为 `d3308451fa0be526aac91f16cb0b05da602fbce6037442655c946fc69d5273c1`，页面文件清单 SHA-256 为 `9dfee0f0e99ad949a1f1d99ef2eb8342c0bcbad4ec67dc09a434da1ac30e14bc`。与 msgFlow JAR `9b28cd402e862a59d37b035d43ddbde7aa1addb906a1f6c77f3412bb3484a1dc` 的双租户浏览器回归通过，覆盖创建、重试、回链及退群后权限；报告位于 `build/reports/link-recovery-9e3cd00d64114e7fbdf5484b10a48e17`。DevFlow 工作区仍在开发，测试快照包含未提交改动，不能作为当前工作区实时状态或正式版本的证明；运行使用 `isolation-dev`，真实环信、`pilot`/`prod` 及实际部署仍未验收。
+
+同日晚间修复交接能力检查临时失败后的恢复：能力接口返回 404 时保留原有兼容流程；暂时失败时保留草稿并提供重新检查，不误切换流程。使用 msgFlow JAR `4f7b82ceafa17ac7bba993fd345386d3158f7ca3e0ce37fc9f07e80d40477ede` 与上述 DevFlow 快照，在浏览器中注入 404 和 503 验证两种分支；恢复后创建的工作项描述与员工编辑的草稿完全一致，回链、重试及退群权限回归通过。报告位于 `build/reports/link-recovery-e7b9b99bd506421a90bd6f4e26c0c4cd`；该故障由测试注入，不代表真实部署或真实服务故障已演练。
 2026-12-04：分库浏览器实验改为由 DevFlow 测试服务按应用配置创建项目和工作项的连接池，不再直接注入数据源；在独立 MySQL 库、受限账号、测试 HTTPS 与真实浏览器中验证创建、重试、返回原讨论和两端权限。账号和租户仍使用基础测试库，启动保护仍仅在测试上下文中移除，结果不代表 DevFlow 产品包可按分库模式启动或实际部署已验收。
 
 2026-12-03 使用较新 DevFlow 源码快照重新构建：实际产品包在共享测试库模式完成直接交接和管理员开通员工后的群聊交接；同一快照另通过上述项目库与工作项库分离的测试夹具。验证后 DevFlow 工作区仍在变化，交付与复验应以实际版本为准；两次测试均不代表正式分库或真实环境验收。
@@ -64,3 +76,5 @@ msgFlow 与 DevFlow 是独立产品。msgFlow 提供 Open API，DevFlow 以产�
 发布确认后关闭结果窗口，会收起已完成的工作项草稿、取消原消息选择并显示最新会话；消息输入框中未发送的内容保留。该行为已在临时 MySQL 的双产品浏览器场景中验证。
 
 多人场景验证：同一测试会话的另一成员收到工作项入口，以其独立的 DevFlow 项目查看账号打开工作项，再返回 msgFlow 查看原讨论；非会话成员无法读取该会话，无 DevFlow 项目权限的账号无法读取工作项来源。两边账号在测试中分别登录，未依赖统一认证；该验证使用临时 MySQL、测试 HTTPS 和 DevFlow 前端开发服务器。
+
+2026-12-10 msgFlow 待核对入口补充验证：以两产品应用包、隔离 MySQL 和真实浏览器模拟创建响应丢失，实际关闭发起标签页，在新标签页找回定位，重新授权并关联已有工作项。另以无会话权限的账号伪造定位记录，服务端拒绝读取，界面不展示讨论内容。记录按已验证身份签发方、租户、账号及 DevFlow 地址筛选，仅保存定位信息；浏览器持久存储不可用时退回当前标签页并提示。旧版本缺少签发方的记录不自动归属，需到 DevFlow 核对；该测试不代表实际部署验收。

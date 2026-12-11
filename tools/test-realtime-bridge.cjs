@@ -37,14 +37,15 @@ test('a failed capability check is retried before loading the SDK',async()=>{
   assert.equal(checks,2);assert.equal(loads,0);await bridge.stop();
 });
 
-test('rapid or forged hints cannot trigger an unbounded number of refreshes',async()=>{
-  let options,hints=0,time=1000;
+test('bursts are bounded and the final hint causes a trailing refresh',async()=>{
+  let options,hints=0,time=1000,run,delay,cancelled=0;
   const bridge=createRealtimeBridge({capability:async()=>true,load:async()=>({createEasemobRefreshAdapter:input=>{options=input;return {start:async()=>{},stop:async()=>{}};}}),
-    credential:async()=>{},onRefresh:()=>hints++,now:()=>time});
-  await bridge.start();options.onRefresh();options.onRefresh();time+=2999;options.onRefresh();assert.equal(hints,1);
-  time+=1;options.onRefresh();assert.equal(hints,2);await bridge.stop();
+    credential:async()=>{},onRefresh:()=>hints++,now:()=>time,schedule:(fn,ms)=>{run=fn;delay=ms;return 4;},cancel:()=>{cancelled++;}});
+  await bridge.start();options.onRefresh();time+=500;options.onRefresh();options.onRefresh();
+  assert.equal(hints,1);assert.equal(delay,500);assert.equal(typeof run,'function');
+  time+=500;run();assert.equal(hints,2);
+  time+=200;options.onRefresh();const stale=run;await bridge.stop();assert.equal(cancelled,1);stale();assert.equal(hints,2);
 });
-
 test('disconnected SDK retries once and ignores callbacks from the old connection',async()=>{
   const options=[];let stopped=0,scheduled=[];
   const bridge=createRealtimeBridge({capability:async()=>true,load:async()=>({createEasemobRefreshAdapter:input=>{
@@ -82,4 +83,21 @@ test('the real adapter forwards SDK disconnection into a fresh login',async()=>{
   old.onDisconnected();assert.equal(typeof run,'function');run();await new Promise(resolve=>setImmediate(resolve));
   assert.equal(logouts,1);assert.equal(logins,2);assert.notEqual(Object.values(handlers)[0],old);
   await bridge.stop();
+});
+
+test('real adapter and bridge preserve a final burst hint without exposing message content',async()=>{
+  const {createEasemobRefresh}=await import('../msgflow-im-easemob-web/src/adapter.mjs');
+  let time=0,next=0,refreshes=0,handlers={},chatHandlers={};const timers=new Map();
+  const schedule=(fn,ms)=>{const id=++next;timers.set(id,{fn,at:time+ms});return id;},cancel=id=>timers.delete(id);
+  function advance(target){while(true){const entry=[...timers.entries()].filter(([,value])=>value.at<=target).sort((a,b)=>a[1].at-b[1].at)[0];if(!entry)break;timers.delete(entry[0]);time=entry[1].at;entry[1].fn();}time=target;}
+  const client={chatManager:{addEventHandler:(id,value)=>{chatHandlers[id]=value;},removeEventHandler:id=>{delete chatHandlers[id];}},
+    addEventHandler:(id,value)=>{handlers[id]=value;},removeEventHandler:id=>{delete handlers[id];},login:async()=>{},logout:async()=>{}};
+  const sdk={ChatClient:{init:()=>client},ChatManager:{}};
+  const bridge=createRealtimeBridge({capability:async()=>true,load:async()=>({createEasemobRefreshAdapter:input=>createEasemobRefresh({...input,sdk,schedule,cancel})}),
+    credential:async()=>({appKey:'org#app',userId:'user',token:'temporary'}),onRefresh:()=>{refreshes++;},now:()=>time,schedule,cancel});
+  await bridge.start();const receive=Object.values(chatHandlers)[0].onMessage;
+  receive({type:'cmd',body:{action:'msgflow.refresh.v1',params:{text:'untrusted'}}});advance(250);assert.equal(refreshes,1);
+  advance(400);receive({type:'cmd',body:{action:'msgflow.refresh.v1'}});advance(650);assert.equal(refreshes,1);
+  advance(1250);assert.equal(refreshes,2);assert.equal(timers.size,0);
+  await bridge.stop();receive({type:'cmd',body:{action:'msgflow.refresh.v1'}});advance(3000);assert.equal(refreshes,2);
 });

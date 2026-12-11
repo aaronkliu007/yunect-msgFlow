@@ -34,6 +34,11 @@ test('clears the old page when server identity belongs to another employee',asyn
   const stable=createSessionLogoutNotifier({open:()=>channel,current:()=>user,verify:async()=>({subjectId:'bob',tenantId:'tenant'}),onInvalid:()=>invalid++});
   channel.onmessage({data:'session-ended'});await new Promise(setImmediate);assert.equal(invalid,1);stable.close();
 });
+test('clears the old page when the same subject belongs to a different issuer',async()=>{
+ const channel={close(){},postMessage(){}},user={subjectId:'alice',tenantId:'tenant',issuer:'https://first.example'};let invalid=0;
+ const notifier=createSessionLogoutNotifier({open:()=>channel,current:()=>user,verify:async()=>({...user,issuer:'https://second.example'}),onInvalid:()=>invalid++});
+ channel.onmessage({data:'session-ended'});await new Promise(setImmediate);assert.equal(invalid,1);notifier.close();
+});
 test('keeps content protected on verification failure and restores it only after successful retry',async()=>{
   const channel={close(){},postMessage(){}},user={subjectId:'alice',tenantId:'tenant'},events=[];let fail=true;
   const receiver=createSessionLogoutNotifier({open:()=>channel,current:()=>user,onChecking:()=>events.push('checking'),onUnavailable:()=>events.push('unavailable'),onValid:()=>events.push('valid'),

@@ -29,7 +29,32 @@ test('invalid or duplicated server pages never replace the last good list',async
 });
 
 test('recent pages use activity and id as the cursor while keeping ids for display',async()=>{
- const rows=Array.from({length:51},(_,i)=>({conversationId:`id${i}`,activityAt:'2026-01-02T00:00:00Z'}));let cursor,view;
- const list=createConversationList({load:async after=>{cursor=after;return after===null?rows.slice(0,50):rows.slice(50)},idOf:x=>x.conversationId,cursorOf:x=>x,onChange:value=>view=value});
- await list.refresh();await list.more();assert.deepEqual(cursor,rows[49]);assert.equal(view.items[50],'id50');
+ const rows=Array.from({length:51},(_,i)=>({conversationId:`id${i}`,activityAt:'2026-01-02T00:00:00Z'}));let cursors=[],view;
+ const list=createConversationList({load:async after=>{cursors.push(after);return after===null?rows.slice(0,50):rows.slice(50)},idOf:x=>x.conversationId,cursorOf:x=>x,onChange:value=>view=value});
+ await list.refresh();await list.more();assert.deepEqual(cursors[2],rows[49]);assert.equal(view.items[50],'id50');
+});
+
+test('refresh retains a conversation that moves to the first page between page requests',async()=>{
+ let data=Array.from({length:100},(_,i)=>`id${String(i).padStart(3,'0')}`),view,move=false;
+ const list=createConversationList({load:async after=>{const start=after===null?0:data.indexOf(after)+1;const page=data.slice(start,start+50);if(move&&after===null){move=false;data=['id075',...data.filter(id=>id!=='id075')];}return page;},onChange:value=>view=value});
+ await list.refresh();await list.more();move=true;await list.refresh();
+ assert.equal(view.items.includes('id075'),true);assert.equal(view.items[0],'id075');assert.equal(new Set(view.items).size,view.items.length);
+});
+
+test('continuous activity performs at most one additional refresh',async()=>{
+ let data=Array.from({length:100},(_,i)=>`id${String(i).padStart(3,'0')}`),churn=false,calls=0,changes=0;
+ const list=createConversationList({load:async after=>{calls++;const start=after===null?0:data.indexOf(after)+1;const page=data.slice(start,start+50);if(churn&&after===null){const id=data[75];data=[id,...data.filter(x=>x!==id)];}return page;},onChange:()=>changes++});
+ await list.refresh();await list.more();calls=0;changes=0;churn=true;await list.refresh();assert.equal(calls,5);assert.equal(changes,1);
+});
+
+test('refresh detects movement from a later page to a middle page',async()=>{
+ let data=Array.from({length:150},(_,i)=>`id${String(i).padStart(3,'0')}`),view,move=false;
+ const list=createConversationList({load:async after=>{const start=after===null?0:data.indexOf(after)+1;const page=data.slice(start,start+50);if(move&&after==='id049'){move=false;data=data.filter(id=>id!=='id125');data.splice(60,0,'id125');}return page;},onChange:value=>view=value});
+ await list.refresh();await list.more();await list.more();move=true;await list.refresh();assert.equal(view.items.includes('id125'),true);assert.equal(new Set(view.items).size,view.items.length);
+});
+
+test('refresh detects a changed page boundary even when the first page ids are unchanged',async()=>{
+ let rows=Array.from({length:100},(_,i)=>({id:`id${String(i).padStart(3,'0')}`,activity:1000-i*10})),move=false,view;
+ const list=createConversationList({load:async after=>{const ordered=[...rows].sort((a,b)=>b.activity-a.activity||a.id.localeCompare(b.id));const page=ordered.filter(x=>!after||x.activity<after.activity||x.activity===after.activity&&x.id>after.id).slice(0,50).map(x=>({...x}));if(move&&after===null){move=false;rows=rows.map(x=>x.id==='id049'?{...x,activity:515}:x.id==='id050'?{...x,activity:512}:x);}return page;},idOf:x=>x.id,cursorOf:x=>x,onChange:value=>view=value});
+ await list.refresh();await list.more();move=true;await list.refresh();assert.equal(view.items.includes('id050'),true);
 });

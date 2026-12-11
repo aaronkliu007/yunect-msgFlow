@@ -25,7 +25,7 @@ class MySqlEmployeeDirectoryTest {
         var url=System.getenv("MSGFLOW_TEST_MYSQL_URL");
         if(url==null||!url.matches("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/msgflow_test(?:\\?.*)?"))throw new IllegalArgumentException("Expected isolated local test database");
         var ds=new MysqlDataSource();ds.setURL(url);ds.setUser(System.getenv("MSGFLOW_TEST_MYSQL_USER"));ds.setPassword(System.getenv("MSGFLOW_TEST_MYSQL_PASSWORD"));
-        try(var c=ds.getConnection()) {for(var path:List.of("/db/core/mysql/V1__message_read_model.sql","/db/core/mysql/V2__direct_conversation.sql","/db/core/mysql/V3__employee_directory.sql","/db/core/mysql/V4__directory_roles.sql","/db/core/mysql/V5__directory_audit.sql","/db/core/mysql/V6__message_refresh_outbox.sql"))
+        try(var c=ds.getConnection()) {for(var path:List.of("/db/core/mysql/V1__message_read_model.sql","/db/core/mysql/V2__direct_conversation.sql","/db/core/mysql/V3__employee_directory.sql","/db/core/mysql/V4__directory_roles.sql","/db/core/mysql/V5__directory_audit.sql","/db/core/mysql/V6__message_refresh_outbox.sql","/db/core/mysql/V7__group_conversation.sql"))
             try(var in=getClass().getResourceAsStream(path)){assertNotNull(in);RunScript.execute(c,new InputStreamReader(in,StandardCharsets.UTF_8));}}
         var admin=new ChatIdentity("https://id.test","tenant","admin");var alice=new ChatIdentity("https://id.test","tenant","alice");var bob=new ChatIdentity("https://id.test","tenant","bob");
         var roles=new JdbcDirectoryAdministrators(ds,a->true,a->a.equals(admin));var directory=new JdbcEmployeeDirectory(ds,roles);
@@ -58,6 +58,23 @@ class MySqlEmployeeDirectoryTest {
         }
         assertTrue(new JdbcMessageWriter(ds,Clock.systemUTC(),true).send(bob,room,"two","blocked").isEmpty());
         assertTrue(chats.open(alice,"bob").isEmpty());roles.set(admin,"alice",false);assertFalse(roles.canManage(alice));
+        directory.save(admin,new EmployeeDirectory.Employee("bob","小李","研发",true,2));
+        directory.save(admin,new EmployeeDirectory.Employee("charlie","小陈","研发",true,0));
+        String group=java.util.UUID.randomUUID().toString();
+        assertEquals(group,new JdbcGroupConversations(ds,directory,Clock.systemUTC(),true).create(alice,group,"Team",List.of("bob","charlie")).orElseThrow());
+        var groupTime=Instant.now().plusSeconds(1);new JdbcMessageWriter(ds,Clock.fixed(groupTime,ZoneOffset.UTC),true,true).send(alice,group,"group-refresh","群聊正文").orElseThrow();
+        var groupQueue=new JdbcMessageRefreshQueue(ds,Clock.fixed(groupTime,ZoneOffset.UTC),true,true);var groupClaim=groupQueue.claim().orElseThrow();
+        assertEquals(List.of("alice","bob","charlie"),groupQueue.recipients(groupClaim).orElseThrow().stream().map(ChatIdentity::subjectId).toList());
+        directory.save(admin,new EmployeeDirectory.Employee("bob","小李","研发",false,3));
+        var refreshed=new JdbcMessageRefreshQueue(ds,Clock.fixed(groupTime.plusSeconds(20),ZoneOffset.UTC),true,true);
+        assertEquals(List.of("alice","charlie"),refreshed.recipients(groupClaim).orElseThrow().stream().map(ChatIdentity::subjectId).toList());
+        assertTrue(new JdbcMessageRefreshQueue(ds,Clock.fixed(groupTime.plusSeconds(31),ZoneOffset.UTC),true,true).claim().isEmpty());
+        var laterGroup=new JdbcMessageRefreshQueue(ds,Clock.fixed(groupTime.plusSeconds(51),ZoneOffset.UTC),true,true);var nextGroupClaim=laterGroup.claim().orElseThrow();
+        assertFalse(laterGroup.complete(groupClaim));assertTrue(laterGroup.complete(nextGroupClaim));
+        var charlie=new ChatIdentity(alice.issuer(),alice.tenantId(),"charlie");var membership=new JdbcGroupConversations(ds,directory,Clock.fixed(groupTime.plusSeconds(10),ZoneOffset.UTC),true);
+        assertFalse(membership.leave(alice,group));assertTrue(membership.leave(charlie,group));assertTrue(new JdbcMessageAccess(ds,true).readVisiblePreview(charlie,group,"group-refresh").isEmpty());
+        assertTrue(membership.addMember(alice,group,"charlie"));assertTrue(new JdbcMessageAccess(ds,true).readVisiblePreview(charlie,group,"group-refresh").isEmpty());
+        assertFalse(membership.transferOwner(alice,group,"bob"));assertFalse(membership.transferOwner(charlie,group,"alice"));assertTrue(membership.transferOwner(alice,group,"charlie"));assertFalse(membership.removeMember(alice,group,"charlie"));assertTrue(membership.leave(alice,group));assertFalse(membership.leave(charlie,group));
         try(var c=ds.getConnection();var s=c.createStatement()){s.execute("DROP TABLE msgflow_core_refresh_outbox");}
         assertThrows(IllegalStateException.class,()->withEvents.send(alice,room,"rollback-event","不应提交"));
         try(var c=ds.getConnection();var s=c.prepareStatement("SELECT COUNT(*) FROM msgflow_core_message WHERE message_id=?")){s.setString(1,"rollback-event");try(var rows=s.executeQuery()){assertTrue(rows.next());assertEquals(0,rows.getInt(1));}}

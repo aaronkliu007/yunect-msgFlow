@@ -11,11 +11,16 @@
       if(append&&!after)return;
       busy=true;const current=version;
       try{
-        const result=append?[...items]:[],seen=new Set(result);let cursor=append?after:null,count=append?pages:0;
-        const limit=append?1:Math.max(1,pages);
-        for(let i=0;i<limit;i++){
-          const page=await load(cursor);if(current!==version)return;valid(page,seen);result.push(...page.map(idOf));count++;
-          cursor=page.length===50?cursorOf(page[page.length-1]):null;if(cursor===null)break;
+        let result,cursor,count,targetPages=Math.max(1,pages)+(append?1:0);
+        for(let attempt=0;attempt<2;attempt++){
+          const seen=new Set(),segments=[];result=[];cursor=null;count=0;
+          for(let i=0;i<targetPages;i++){
+            const requested=cursor,page=await load(cursor);if(current!==version)return;valid(page,seen);const ids=page.map(idOf);result.push(...ids);count++;
+            cursor=page.length===50?cursorOf(page[page.length-1]):null;segments.push({requested,ids,boundary:JSON.stringify(cursor)});if(cursor===null)break;
+          }
+          let changed=false;if(attempt===0&&!pending){for(const segment of segments.slice(0,-1)){const page=await load(segment.requested);if(current!==version)return;valid(page,new Set());const ids=page.map(idOf),boundary=page.length===50?cursorOf(page[page.length-1]):null;if(ids.length!==segment.ids.length||ids.some((id,index)=>segment.ids[index]!==id)||JSON.stringify(boundary)!==segment.boundary){changed=true;break;}if(pending)break;}}
+          if(changed&&!pending)continue;
+          break;
         }
         items=result;after=cursor;pages=count;onChange({items:[...items],hasMore:after!==null});
       }catch(error){if(current===version)onError(error);}
