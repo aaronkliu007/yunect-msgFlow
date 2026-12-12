@@ -5,6 +5,7 @@ param(
  [Parameter(Mandatory=$true)][string]$BindAddress,
  [string]$MysqlImage='mysql:8.4.13',
  [string]$MsgFlowBundle,
+ [switch]$OnboardUsers,
  [switch]$TestIsolatedPackagedDevFlow,
  [switch]$BuildDevFlowWebForRequirement
 )
@@ -38,7 +39,7 @@ try{
  $env:MSGFLOW_TEST_RUNTIME_ORIGIN=if($BuildDevFlowWebForRequirement){'false'}else{'true'}
  if($BuildDevFlowWebForRequirement){$env:VITE_LOCAL_AUTH='true'}
  if($bundlePath){$env:MSGFLOW_TEST_BUNDLE_SCHEMA_DIRECTORY=Join-Path $bundlePath 'schema'}else{[Environment]::SetEnvironmentVariable('MSGFLOW_TEST_BUNDLE_SCHEMA_DIRECTORY',$null,'Process')}
- $argsList=@('-NoProfile','-File',(Join-Path $PSScriptRoot 'test-packaged-cross-product.ps1'),'-DevFlowRepository',$DevFlowRepository,'-DevFlowJar',$DevFlowJar,'-BindAddress',$BindAddress,'-PackagedMsgFlow','-UseExistingMsgFlowJar','-BuiltDevFlowWeb','-DirectApiKey','-MysqlImage',$MysqlImage,'-MsgFlowContainerImage',$image);if($TestIsolatedPackagedDevFlow){$argsList+='-TestIsolatedPackagedDevFlow'};if(!$BuildDevFlowWebForRequirement){$argsList+=@('-ExistingDevFlowWeb',$DevFlowWeb)}
+ $argsList=@('-NoProfile','-File',(Join-Path $PSScriptRoot 'test-packaged-cross-product.ps1'),'-DevFlowRepository',$DevFlowRepository,'-DevFlowJar',$DevFlowJar,'-BindAddress',$BindAddress,'-PackagedMsgFlow','-UseExistingMsgFlowJar','-BuiltDevFlowWeb','-DirectApiKey','-MysqlImage',$MysqlImage,'-MsgFlowContainerImage',$image);if($TestIsolatedPackagedDevFlow){$argsList+='-TestIsolatedPackagedDevFlow'};if($OnboardUsers){$argsList+='-OnboardUsers'};if(!$BuildDevFlowWebForRequirement){$argsList+=@('-ExistingDevFlowWeb',$DevFlowWeb)}
  & pwsh @argsList
  if($LASTEXITCODE -ne 0){throw '容器双产品浏览器验证失败。'}
  if((Get-FileHash -LiteralPath $jar -Algorithm SHA256).Hash -ne $initialHash){throw '验证期间 msgFlow 应用包发生变化。'}
